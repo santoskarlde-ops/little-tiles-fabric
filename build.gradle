@@ -17,10 +17,9 @@ repositories {
 }
 
 // Layout mirrors CreativeCore: src/main = loader-agnostic, src/fabric = Fabric-only.
-// Staged LittleTiles source lives in src/port/java and is OFF by default so the skeleton keeps running.
-// Opt in with:  ./gradlew compileJava -PportSource=true
+// The ported LittleTiles source lives in src/port/java. Without it (-PportSource=false) the Fabric entrypoints do not compile.
 // Packages listed in port-excludes.txt (relative to src/port/java, prefix match) stay out of the build.
-def portSource = project.findProperty('portSource') == 'true'
+def portSource = project.findProperty('portSource') != 'false'
 def portExcludes = file('port-excludes.txt').exists() ? file('port-excludes.txt').readLines().collect { it.trim() }.findAll { it && !it.startsWith('#') } : []
 
 sourceSets {
@@ -46,9 +45,9 @@ dependencies {
 }
 
 processResources {
-    inputs.property 'version', project.version
+    inputs.property 'version', project.mod_version
     filesMatching('fabric.mod.json') {
-        expand 'version': project.version
+        expand 'version': project.mod_version
     }
 }
 

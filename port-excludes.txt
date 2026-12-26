@@ -4,3 +4,19 @@ team/creative/littletiles/mixin/
 # Optional-mod integrations (Sodium, Sable, Veil, C&B...): guarded and ported last (Phase 4).
 team/creative/littletiles/client/mod/
 team/creative/littletiles/common/mod/
+team/creative/littletiles/client/render/item/ItemRenderCache.java
+team/creative/littletiles/client/render/item/ItemModelCacheLayered.java
+team/creative/littletiles/client/render/item/ItemModelCache.java
+team/creative/littletiles/client/render/item/LittleModelItemTilesBig.java
+team/creative/littletiles/client/render/item/LittleModelItemTiles.java
+team/creative/littletiles/client/render/item/LittleModelItemPreview.java
+team/creative/littletiles/client/render/level/LittleRenderChunk.java
+team/creative/littletiles/client/render/level/LittleRenderChunks.java
+team/creative/littletiles/client/render/entity/LittleAnimationRenderManager.java
+team/creative/littletiles/client/render/entity/LittleLevelRenderManager.java
+team/creative/littletiles/client/render/level/transition/LevelTransition.java
+team/creative/littletiles/client/render/tile/LittleRenderBoxItem.java
+team/creative/littletiles/client/render/cache/
+team/creative/littletiles/client/render/mc/
+team/creative/creativecore/common/util/type/map/ChunkLayerMap
+team/creative/littletiles/common/packet/structure/StructureBlockToEntityPacket.java
