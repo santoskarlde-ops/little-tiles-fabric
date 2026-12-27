@@ -1,9 +1,6 @@
 {
-    "loader": "creativecore:layer",
-    "layers": [
-        {
-            "loader": "creativecore:box",
-            "item": "littletiles:blockingredient"
-        }
-    ]
+    "parent": "minecraft:block/cube_all",
+    "textures": {
+        "all": "littletiles:block/colored_clean"
+    }
 }

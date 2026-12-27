@@ -159,8 +159,9 @@ public class LittleBox {
         return new IntArrayTag(getArray());
     }
     
+    /** Used to save the box. A missing face state is saved as 0 and calculated by whoever needs it. Calculating it here would read the level, and reading while a chunk unloads
+     * loads its old copy from disk again, which then gets saved over the current one. */
     public int[] getArrayExtended(IParentCollection parent, LittleTile tile, LittleServerFace face) {
-        hasOrCreateFaceState(parent, tile, face);
         return new int[] { faceCache, minX, minY, minZ, maxX, maxY, maxZ };
     }
     

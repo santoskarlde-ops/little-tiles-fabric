@@ -81,7 +81,7 @@ public class LittleStructureBuilder extends LittleStructurePremade {
             lastBlockState = LittleBlockRegistry.loadState(nbt.getString("state").orElse(""));
         else
             lastBlockState = Blocks.OAK_PLANKS.defaultBlockState();
-        inventory = InventoryUtils.load(getStructureLevel().registryAccess(), nbt, 1);
+        inventory = InventoryUtils.load(provider, nbt.getCompoundOrEmpty("inventory"), 1); // no level while loading
     }
     
     @Override
@@ -89,7 +89,7 @@ public class LittleStructureBuilder extends LittleStructurePremade {
         nbt.putInt("sizeX", lastSizeX);
         nbt.putInt("sizeY", lastSizeY);
         nbt.putInt("thickness", lastThickness);
-        InventoryUtils.save(getStructureLevel().registryAccess(), inventory);
+        nbt.put("inventory", InventoryUtils.save(provider, inventory));
         nbt.putString("state", LittleBlockRegistry.saveState(lastBlockState));
         nbt.putInt("grid", lastGrid);
         nbt.putString("type", lastStructureType);

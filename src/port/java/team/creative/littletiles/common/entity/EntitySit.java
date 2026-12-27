@@ -2,6 +2,8 @@ package team.creative.littletiles.common.entity;
 
 import team.creative.littletiles.common.compat.creativecore.VecOriginPose;
 
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.TagParser;
@@ -66,7 +68,7 @@ public class EntitySit extends Entity implements ILevelPositionProvider, INoPush
         StructureChildConnection connection;
         try {
             connection = StructureChildConnection.load(this, TagParser.parseCompoundFully(entityData.get(CONNECTION)), false);
-        } catch (RuntimeException e) {
+        } catch (CommandSyntaxException | RuntimeException e) {
             return;
         }
         if (!level().isClientSide() && !isVehicle()) {
@@ -107,7 +109,7 @@ public class EntitySit extends Entity implements ILevelPositionProvider, INoPush
     protected void addAdditionalSaveData(ValueOutput nbt) {
         try {
             nbt.store("connection", CompoundTag.CODEC, TagParser.parseCompoundFully(entityData.get(CONNECTION)));
-        } catch (RuntimeException e) {
+        } catch (CommandSyntaxException | RuntimeException e) {
             nbt.store("connection", CompoundTag.CODEC, new CompoundTag());
         }
         nbt.putFloat("chairX", entityData.get(CHAIRX));

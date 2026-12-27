@@ -11,20 +11,10 @@
     ],
     "type": "littletiles:crafting_shaped_premade",
     "key": {
-        "P": {
-            "tag": "minecraft:planks"
-        },
-        "X": {
-            "item": "minecraft:iron_bars"
-        },
-        "I": {
-            "item": "minecraft:iron_ingot"
-        },
-        "R": {
-            "item": "minecraft:redstone_block"
-        },
-        "L": {
-            "item": "littletiles:blueprint"
-        }
+        "P": "#minecraft:planks",
+        "X": "minecraft:iron_bars",
+        "I": "minecraft:iron_ingot",
+        "R": "minecraft:redstone_block",
+        "L": "littletiles:blueprint"
     }
 }

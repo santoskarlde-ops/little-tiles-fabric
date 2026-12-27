@@ -31,8 +31,8 @@ public class BlockSignalConverter extends BaseEntityBlock {
     
     public static final EnumProperty<Direction> HORIZONTAL_FACING = BlockStateProperties.HORIZONTAL_FACING;
     
-    public BlockSignalConverter() {
-        super(BlockBehaviour.Properties.of().sound(SoundType.METAL).strength(1.5F, 6.0F));
+    public BlockSignalConverter(BlockBehaviour.Properties properties) {
+        super(properties.sound(SoundType.METAL).strength(1.5F, 6.0F));
     }
     protected MapCodec<? extends BaseEntityBlock> codec() {
         return null;
@@ -82,7 +82,8 @@ public class BlockSignalConverter extends BaseEntityBlock {
         }
         return 0;
     }
-    public boolean canConnectRedstone(BlockState state, BlockGetter world, BlockPos pos, Direction direction) {
+    @Override
+    protected boolean shouldRedstoneWireConnectTo(BlockState state, BlockGetter world, BlockPos pos, Direction direction) {
         return state.getValue(HORIZONTAL_FACING) == direction;
     }
     

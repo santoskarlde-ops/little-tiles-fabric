@@ -7,27 +7,23 @@ import java.util.Map;
 
 import com.mojang.blaze3d.Blaze3D;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import it.unimi.dsi.fastutil.objects.Object2ObjectArrayMap;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult.Type;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.InputEvent.MouseButton.Pre;
 import team.creative.creativecore.client.gui.integration.ScreenEventListener;
 import team.creative.littletiles.LittleTiles;
 import team.creative.littletiles.LittleTilesRegistry;
 import team.creative.littletiles.api.common.tool.ILittleMeasure;
 import team.creative.littletiles.client.LittleTilesClient;
 import team.creative.littletiles.client.action.LittleActionHandlerClient;
-import team.creative.littletiles.client.render.mc.MeshDataExtender;
 import team.creative.littletiles.client.render.overlay.OverlayRenderer;
+import team.creative.littletiles.client.render.overlay.PreviewMesh;
 import team.creative.littletiles.client.render.overlay.PreviewRenderer;
 import team.creative.littletiles.client.render.overlay.PreviewRenderer.BoxRenderResult;
 import team.creative.littletiles.client.tool.mode.BuildingModeFeature;
@@ -89,19 +85,16 @@ public class LittleToolMeasure extends LittleTool {
     protected void renderInternal(PreviewRenderer renderer, PoseStack pose, Vec3 cam, boolean lines) {
         if (!lines)
             return;
-        renderer.setupPreviewRenderer(true);
-        RenderSystem.disableCull();
-        RenderSystem.setShaderColor(1, 1, 1, 1);
         
         if (result != null)
-            renderer.renderSeethroughLines(cam, lines, result.pos(), result.data(), -1);
+            renderer.renderSeethroughLines(cam, result.pos(), result.data(), -1);
         
         var blockHit = renderer.blockHit();
         var player = renderer.player();
         var level = renderer.level();
         
         var context = renderer.blockHitContext();
-        if (context.isSubLevel()) {
+        if (blockHit != null && context.isSubLevel()) {
             Vec3 newLocation = context.toRealWorld(blockHit.getLocation());
             BlockPos blockPos = BlockPos.containing(newLocation);
             if (blockHit.getType() == Type.MISS)
@@ -113,6 +106,9 @@ public class LittleToolMeasure extends LittleTool {
         if (blockHit != null)
             last = new ShapePosition(player, level, PlacementHelper.getPosition(level, blockHit, measure.getPositionGrid(player, stack)), blockHit, false, true).box().copy();
         
+        if (last == null)
+            return;
+        
         List<LittleBoxAbsolute> positions = new ArrayList<>();
         for (LittleMeasurement measurement : measurements)
             measurement.collectPositions(positions);
@@ -120,11 +116,6 @@ public class LittleToolMeasure extends LittleTool {
         positions.add(last);
         int markedIndex = positions.indexOf(markedPosition);
         renderer.renderBoxes(pose, ILittleLevelContext.STANDARD, last.pos, cam, positions, x -> x == markedIndex);
-        
-        RenderSystem.setShaderColor(1, 1, 1, 1);
-        RenderSystem.enableCull();
-        RenderSystem.applyModelViewMatrix();
-        
     }
     
     @Override
@@ -135,10 +126,7 @@ public class LittleToolMeasure extends LittleTool {
     }
     
     private void removeCache() {
-        if (result != null) {
-            result.close();
-            result = null;
-        }
+        result = null;
     }
     
     @Override
@@ -166,13 +154,10 @@ public class LittleToolMeasure extends LittleTool {
     private void buildBoxes(PreviewRenderer renderer) {
         removeCache();
         
-        if (measurements.isEmpty()) {
-            result = null;
+        if (measurements.isEmpty())
             return;
-        }
         
-        ByteBufferBuilder buffer = renderer.createBuffer();
-        var builder = renderer.createBuilder(buffer, true);
+        PreviewMesh mesh = new PreviewMesh();
         
         BlockPos pos = last != null ? last.pos : BlockPos.ZERO;
         
@@ -180,12 +165,9 @@ public class LittleToolMeasure extends LittleTool {
         pose.translate(-pos.getX(), -pos.getY(), -pos.getZ());
         
         for (LittleMeasurement measurement : measurements)
-            measurement.build(renderer, pose, builder);
+            measurement.build(renderer, pose, mesh);
         
-        var mesh = builder.build();
-        if (mesh instanceof MeshDataExtender m)
-            m.keepAlive(true);
-        result = new BoxRenderResult(null, pos, buffer, mesh);
+        result = new BoxRenderResult(null, pos, mesh);
     }
     
     private void updateMeasurements() {
@@ -196,15 +178,15 @@ public class LittleToolMeasure extends LittleTool {
     }
     
     @Override
-    public void mouseInput(Pre event) {
-        if (event.getAction() != InputConstants.PRESS || MC.player == null || MC.gui.screen() != null)
-            return;
+    public boolean mousePressed(int button) {
+        if (MC.player == null)
+            return false;
         
         var renderer = LittleTilesClient.PREVIEW_RENDERER.renderer;
-        boolean doubleClick = lastMouseKey == event.getButton() && Blaze3D.getTime() - lastMouseClicked < ScreenEventListener.DOUBLE_CLICK_TIME;
-        lastMouseKey = event.getButton();
+        boolean doubleClick = lastMouseKey == button && Blaze3D.getTime() - lastMouseClicked < ScreenEventListener.DOUBLE_CLICK_TIME;
+        lastMouseKey = button;
         lastMouseClicked = Blaze3D.getTime();
-        if (event.getButton() == InputConstants.MOUSE_BUTTON_LEFT) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             Map<LittleBoxAbsolute, LittleMeasurement> map = new Object2ObjectArrayMap<>();
             List<LittleBoxAbsolute> temp = new ArrayList<>();
             for (LittleMeasurement measurement : measurements) {
@@ -243,7 +225,9 @@ public class LittleToolMeasure extends LittleTool {
                     markedPosition = null;
                 }
             }
-        } else if (event.getButton() == InputConstants.MOUSE_BUTTON_RIGHT) {
+        } else if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
+            if (last == null)
+                return true;
             selected.add(last.copy());
             var type = stack.has(LittleTilesRegistry.MEASUREMENT_TYPE.value()) ? stack.get(LittleTilesRegistry.MEASUREMENT_TYPE.value()).type : LittleMeasurementType.REGISTRY.getDefault();
             if (type.points().apply(selected.size())) {
@@ -255,8 +239,8 @@ public class LittleToolMeasure extends LittleTool {
             }
         }
         
-        event.setCanceled(true);
         buildBoxes(renderer);
+        return true;
     }
     
     @Override

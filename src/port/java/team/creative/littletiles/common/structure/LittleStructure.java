@@ -13,7 +13,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.BlockPos.MutableBlockPos;
 import net.minecraft.core.Direction;
@@ -49,7 +49,6 @@ import team.creative.creativecore.common.util.math.transformation.Rotation;
 import team.creative.creativecore.common.util.math.vec.Vec3d;
 import team.creative.creativecore.common.util.type.itr.IterableIterator;
 import team.creative.creativecore.common.util.type.list.Pair;
-import team.creative.creativecore.common.util.type.map.ChunkLayerMapList;
 import team.creative.creativecore.common.util.type.map.HashMapList;
 import team.creative.littletiles.LittleTiles;
 import team.creative.littletiles.LittleTilesRegistry;
@@ -75,7 +74,6 @@ import team.creative.littletiles.common.math.location.StructureLocation;
 import team.creative.littletiles.common.math.vec.LittleVec;
 import team.creative.littletiles.common.math.vec.LittleVecAbsolute;
 import team.creative.littletiles.common.math.vec.LittleVecGrid;
-import team.creative.littletiles.common.packet.structure.StructureBlockToEntityPacket;
 import team.creative.littletiles.common.packet.structure.StructureEntityToBlockPacket;
 import team.creative.littletiles.common.packet.structure.StructureUpdate;
 import team.creative.littletiles.common.placement.Placement;
@@ -133,7 +131,8 @@ public abstract class LittleStructure implements ISignalSchedulable, ILevelPosit
     
     @Override
     public Level getStructureLevel() {
-        if (mainBlock == null || mainBlock.isRemoved())
+        // a block entity which is still loading has no level yet, mainBlock.getLevel() would throw
+        if (mainBlock == null || mainBlock.isRemoved() || !mainBlock.getBE().hasLevel())
             return null;
         return mainBlock.getLevel();
     }
@@ -144,7 +143,7 @@ public abstract class LittleStructure implements ISignalSchedulable, ILevelPosit
     }
     
     public boolean hasLevel() {
-        return mainBlock != null && mainBlock.getLevel() != null && !mainBlock.isRemoved();
+        return getStructureLevel() != null;
     }
     
     public boolean isClient() {
@@ -629,7 +628,6 @@ public abstract class LittleStructure implements ISignalSchedulable, ILevelPosit
         checkConnections();
         LittleStructureRelationCache cache = new LittleStructureRelationCache(this);
         
-        StructureLocation location = getStructureLocation();
         Level level = getStructureLevel();
         LittleAnimationLevel subLevel = new LittleAnimationLevel(level);
         
@@ -642,7 +640,6 @@ public abstract class LittleStructure implements ISignalSchedulable, ILevelPosit
         if (getParent() != null)
             entity.getStructure().updateConnectionToParent(getParent());
         level.addFreshEntity(entity);
-        LittleTiles.NETWORK.sendToClientTracking(new StructureBlockToEntityPacket(location, entity), entity);
         
         transferOverFormChange(entity.getStructure());
         
@@ -1173,7 +1170,7 @@ public abstract class LittleStructure implements ISignalSchedulable, ILevelPosit
     }
     
     @Environment(EnvType.CLIENT)
-    public void renderTick(PoseStack pose, MultiBufferSource buffer, BlockPos pos, float partialTickTime) {}
+    public void renderTick(PoseStack pose, SubmitNodeCollector collector, BlockPos pos, int light, float partialTickTime) {}
     
     @Environment(EnvType.CLIENT)
     public double getMaxRenderDistance() {
@@ -1186,7 +1183,7 @@ public abstract class LittleStructure implements ISignalSchedulable, ILevelPosit
     }
     
     @Environment(EnvType.CLIENT)
-    public void getRenderingBoxes(BlockPos pos, ChunkLayerMapList<LittleRenderBox> boxes) {}
+    public void getRenderingBoxes(BlockPos pos, List<LittleRenderBox> boxes) {}
     
     public void collectExtraBoxes(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context, List<ABB> boxes) {}
     

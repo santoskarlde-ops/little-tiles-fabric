@@ -19,6 +19,7 @@ import net.minecraft.core.HolderLookup.Provider;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -144,21 +145,11 @@ public class BETiles extends BlockEntityCreative implements IGridBased, ILittleB
     }
     
     @Override
-    public synchronized void convertTo(LittleGrid to) { // Synchronized to make sure the box creation and grid converation do not happen at the same time
-        boolean rendering = false;
-        if (level != null && level.isClientSide())
-            rendering = render.getAndSetBlocked();
-        
+    public void convertTo(LittleGrid to) {
         for (Pair<IParentCollection, LittleTile> pair : tiles.allTiles())
             pair.value.convertTo(grid, to);
         
         this.grid = to;
-        
-        if (level != null && level.isClientSide()) {
-            render.unsetBlocked();
-            if (rendering) // Fixes incorrect rendering when receiving an update while render cache is building
-                render.queue(true, false, 0);
-        }
     }
     
     @Override
@@ -197,16 +188,21 @@ public class BETiles extends BlockEntityCreative implements IGridBased, ILittleB
         return tiles.hasCollisionListener();
     }
     
+    /** Everything the block model draws. Fabric reads it on the main thread when it takes the snapshot of a section. */
+    @Override
     @Environment(EnvType.CLIENT)
-    public void updateQuadCache(long pos) {
-        if (tiles == null)
-            return;
-        render.sectionUpdate(pos);
+    public Object getRenderData() {
+        return render == null || tiles == null || level == null ? null : render.getRenderData();
     }
     
+    /** The light is part of the block state, clients receive it together with the tiles. */
     public void updateLighting() {
-        // Auxiliary light storage was removed from the 26.3 common API.
-        // Keep the hook for callers; dynamic light integration is still TODO.
+        if (level.isClientSide())
+            return;
+        BlockState state = getBlockState();
+        int light = Math.clamp(calculateLightEmission(), 0, 15);
+        if (state.getValue(BlockTile.LIGHT) != light)
+            level.setBlock(worldPosition, state.setValue(BlockTile.LIGHT, light), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
     }
     
     public int calculateLightEmission() {
@@ -258,7 +254,7 @@ public class BETiles extends BlockEntityCreative implements IGridBased, ILittleB
         changeState(tiles.hasTicking(), tiles.hasRendered());
     }
     
-    private void updateNeighbour(Facing facing) {
+    public void updateNeighbour(Facing facing) {
         LittleServerFace face = new LittleServerFace(this);
         for (Pair<IParentCollection, LittleTile> pair : allTiles())
             for (LittleBox box : pair.value) {
@@ -471,10 +467,6 @@ public class BETiles extends BlockEntityCreative implements IGridBased, ILittleB
         if (tiles == null)
             init();
         
-        boolean rendering = false;
-        if (level != null && level.isClientSide())
-            rendering = render.getAndSetBlocked();
-        
         grid = LittleGrid.getOrThrow(input);
         
         tiles.load(input.read("content", CompoundTag.CODEC).orElseGet(CompoundTag::new), input.lookup());
@@ -485,11 +477,8 @@ public class BETiles extends BlockEntityCreative implements IGridBased, ILittleB
             customTilesUpdate();
         }
         
-        if (level != null && level.isClientSide()) {
-            render.unsetBlocked();
-            if (rendering) // Fixes incorrect rendering when receiving an update while render cache is building
-                render.queue(true, false, 0);
-        }
+        if (level != null && level.isClientSide())
+            render.tilesChanged();
     }
     
     protected int[] getIdentifier(LittleBox box) {
@@ -678,7 +667,7 @@ public class BETiles extends BlockEntityCreative implements IGridBased, ILittleB
     
     @Environment(EnvType.CLIENT)
     public boolean isRenderingEmpty() {
-        return tiles.isCompletelyEmpty() && !render.hasAdditionalBuffers();
+        return tiles.isCompletelyEmpty();
     }
     
     @Override
@@ -698,7 +687,8 @@ public class BETiles extends BlockEntityCreative implements IGridBased, ILittleB
             tiles.unload();
         if (level.isClientSide()) {
             tiles = null;
-            render.chunkUnload();
+            if (render != null)
+                render.chunkUnload();
         }
     }
     

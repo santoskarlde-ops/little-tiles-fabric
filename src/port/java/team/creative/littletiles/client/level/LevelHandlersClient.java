@@ -9,12 +9,12 @@ import net.minecraft.world.level.Level;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.InvalidateRenderStateCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.multiplayer.ClientLevel;
 import team.creative.littletiles.LittleTiles;
 import team.creative.littletiles.client.LittleTilesClient;
-import team.creative.littletiles.fabric.client.ClientFrameEvents;
-import team.creative.littletiles.client.render.cache.build.RenderingThread;
 import team.creative.littletiles.common.level.handler.LevelHandler;
 import team.creative.littletiles.common.level.handler.LevelHandlers;
 
@@ -27,14 +27,26 @@ public class LevelHandlersClient {
 
     public LevelHandlersClient() {
         ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> changeLevel(level));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> changeLevel(null));
         ClientTickEvents.START_LEVEL_TICK.register(level -> LittleTiles.ANIMATION_HANDLERS.tickLevel(level));
-        ClientTickEvents.START_CLIENT_TICK.register(client -> LittleTiles.TICKERS.clientTick(client));
+        ClientTickEvents.START_CLIENT_TICK.register(client -> {
+            // Not on ClientPlayConnectionEvents.DISCONNECT: it can fire while the level is still rendered (server stops) and the preview needs the handlers
+            if (client.level == null)
+                changeLevel(null);
+            LittleTiles.TICKERS.clientTick(client);
+        });
         ClientEntityEvents.ENTITY_LOAD.register((entity, level) -> LittleTiles.ANIMATION_HANDLERS.entityLoaded(entity));
         ClientEntityEvents.ENTITY_UNLOAD.register((entity, level) -> LittleTiles.ANIMATION_HANDLERS.entityUnloaded(entity));
-        ClientFrameEvents.END.register(() -> {
+        LevelExtractionEvents.END_EXTRACTION.register(context -> {
             if (LittleTilesClient.ANIMATION_HANDLER != null)
-                LittleTilesClient.ANIMATION_HANDLER.renderEnd();
+                LittleTilesClient.ANIMATION_HANDLER.extract(context);
+        });
+        LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
+            if (LittleTilesClient.ANIMATION_HANDLER != null)
+                LittleTilesClient.ANIMATION_HANDLER.submitOutline(context);
+        });
+        InvalidateRenderStateCallback.EVENT.register(() -> {
+            if (LittleTilesClient.ANIMATION_HANDLER != null)
+                LittleTilesClient.ANIMATION_HANDLER.allChanged();
         });
     }
     
@@ -55,7 +67,6 @@ public class LevelHandlersClient {
             awareHandlers.forEach(LevelAwareHandler::unload);
             LittleTiles.ANIMATION_HANDLERS.unloadLevel(currentLevel);
             LittleTiles.TICKERS.unloadLevel(currentLevel);
-            RenderingThread.unload();
         }
         currentLevel = next;
         if (next == null || LevelHandlers.isInvalidLevel(next))

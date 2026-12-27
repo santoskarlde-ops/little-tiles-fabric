@@ -41,7 +41,7 @@ public class LittleBlankOMatic extends LittleStructurePremade {
     
     @Override
     protected void saveExtra(CompoundTag nbt, HolderLookup.Provider provider) {
-        nbt.put("inv", InventoryUtils.save(getStructureLevel().registryAccess(), inventory));
+        nbt.put("inv", InventoryUtils.save(provider, inventory));
         nbt.putInt("white", whiteColor);
     }
     

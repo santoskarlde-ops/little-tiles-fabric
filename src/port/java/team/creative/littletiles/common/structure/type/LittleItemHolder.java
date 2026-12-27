@@ -3,7 +3,18 @@ package team.creative.littletiles.common.structure.type;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -12,22 +23,21 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import team.creative.creativecore.common.util.ingredient.CreativeIngredient;
+import team.creative.creativecore.common.util.math.base.Axis;
 import team.creative.creativecore.common.util.math.base.Facing;
 import team.creative.creativecore.common.util.math.box.AlignedBox;
 import team.creative.creativecore.common.util.math.vec.Vec3f;
 import team.creative.creativecore.common.util.mc.ColorUtils;
-import team.creative.creativecore.common.util.type.map.ChunkLayerMapList;
 import team.creative.littletiles.LittleTilesGuiRegistry;
-import team.creative.littletiles.client.render.tile.LittleRenderBox;
-import team.creative.littletiles.client.render.tile.LittleRenderBoxItem;
 import team.creative.littletiles.common.block.little.tile.LittleTileContext;
 import team.creative.littletiles.common.block.little.tile.parent.IStructureParentCollection;
 import team.creative.littletiles.common.item.ItemLittleWrench;
-import team.creative.littletiles.common.math.box.LittleBox;
 import team.creative.littletiles.common.structure.LittleStructure;
 import team.creative.littletiles.common.structure.LittleStructureType;
 import team.creative.littletiles.common.structure.directional.StructureDirectional;
@@ -35,6 +45,8 @@ import team.creative.littletiles.common.structure.relative.StructureRelative;
 import team.creative.littletiles.common.structure.signal.SignalState;
 
 public class LittleItemHolder extends LittleStructure {
+    
+    public static final int RENDER_DISTANCE = 64;
     
     @StructureDirectional(color = ColorUtils.CYAN)
     public StructureRelative frame;
@@ -133,12 +145,44 @@ public class LittleItemHolder extends LittleStructure {
         getInput(0).updateState(SignalState.of(!stack.isEmpty()));
     }
     
+    /** Fits the stack onto the frame, facing outwards with its top right corner at {@link #topRight}. */
     @Override
-    public void getRenderingBoxes(BlockPos pos, ChunkLayerMapList<LittleRenderBox> cubes) {
-        LittleBox littleBox = frame.getBox();
-        AlignedBox box = littleBox.getBox(frame.getGrid());
-        if (!stack.isEmpty())
-            cubes.add(ChunkSectionLayer.CUTOUT, new LittleRenderBoxItem(this, box, littleBox));
+    @Environment(EnvType.CLIENT)
+    public void renderTick(PoseStack pose, SubmitNodeCollector collector, BlockPos pos, int light, float partialTickTime) {
+        super.renderTick(pose, collector, pos, light, partialTickTime);
+        if (stack.isEmpty())
+            return;
+        
+        Axis rightAxis = facing.axis == Axis.X ? Axis.Z : Axis.X;
+        Axis upAxis = facing.axis == Axis.Y ? Axis.Z : Axis.Y;
+        Vector3f right = new Vector3f().setComponent(rightAxis.ordinal(), topRight.get(rightAxis) > 0 ? -1 : 1);
+        Vector3f up = new Vector3f().setComponent(upAxis.ordinal(), (topRight.get(upAxis) > 0) == (facing.axis != Axis.Y) ? 1 : -1);
+        Vector3f out = right.cross(up, new Vector3f());
+        
+        AlignedBox box = frame.getBox().getBox(frame.getGrid());
+        float scale = Math.min(box.getSize(rightAxis), box.getSize(upAxis));
+        
+        ItemStackRenderState state = new ItemStackRenderState();
+        Minecraft.getInstance().getItemModelResolver().updateForTopItem(state, stack, ItemDisplayContext.NONE, getStructureLevel(), null, 0);
+        
+        pose.pushPose();
+        pose.translate((box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2, (box.minZ + box.maxZ) / 2);
+        pose.mulPose(new Matrix4f(new Matrix3f(right, up, out)));
+        pose.scale(scale, scale, scale);
+        state.submit(pose, collector, light, OverlayTexture.NO_OVERLAY, 0);
+        pose.popPose();
+    }
+    
+    @Override
+    @Environment(EnvType.CLIENT)
+    public double getMaxRenderDistance() {
+        return RENDER_DISTANCE;
+    }
+    
+    @Override
+    @Environment(EnvType.CLIENT)
+    public AABB getRenderBoundingBox() {
+        return frame.getBox().getBB(frame.getGrid());
     }
     
 }

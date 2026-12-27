@@ -17,7 +17,7 @@ public class LittleHitResult extends EntityHitResult {
     public final LittleSubLevel level;
     
     public LittleHitResult(Entity entity, HitResult result, LittleSubLevel level) {
-        super(entity);
+        super(entity, VecOriginPose.of(level.getOrigin()).transform(result.getLocation())); // Vanilla uses the location to check the reach of the player
         this.hit = result;
         this.level = level;
     }

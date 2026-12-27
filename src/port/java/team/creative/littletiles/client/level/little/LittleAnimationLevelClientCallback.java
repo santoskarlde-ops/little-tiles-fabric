@@ -3,8 +3,6 @@ package team.creative.littletiles.client.level.little;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import team.creative.littletiles.common.entity.LittleEntity;
 import team.creative.littletiles.common.entity.animation.LittleAnimationLevel;
 import team.creative.littletiles.common.level.little.LittleAnimationLevelCallback;
@@ -43,7 +41,6 @@ public class LittleAnimationLevelClientCallback extends LittleAnimationLevelCall
         
         if (entity instanceof LittleEntity little)
             little.onRemovedFromLevel();
-        NeoForge.EVENT_BUS.post(new EntityLeaveLevelEvent(entity, level));
     }
     
     @Override
@@ -60,11 +57,7 @@ public class LittleAnimationLevelClientCallback extends LittleAnimationLevelCall
     
     public void tickNonPassenger(Entity entity) {
         entity.commonTick();
-        
-        if (!net.neoforged.neoforge.event.EventHooks.fireEntityTickPre(entity).isCanceled()) {
-            entity.tick();
-            net.neoforged.neoforge.event.EventHooks.fireEntityTickPost(entity);
-        }
+        entity.tick();
         
         for (Entity passenger : entity.getPassengers())
             this.tickPassenger(entity, passenger);

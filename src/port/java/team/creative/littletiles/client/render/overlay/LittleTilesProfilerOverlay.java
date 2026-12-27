@@ -4,37 +4,37 @@ import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.google.common.base.Strings;
-import com.mojang.blaze3d.systems.RenderSystem;
-
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
 import team.creative.creativecore.common.util.type.list.Pair;
 import team.creative.creativecore.common.util.type.list.PairList;
-import team.creative.littletiles.client.LittleTilesClient;
-import team.creative.littletiles.client.render.cache.build.RenderingThread;
+import team.creative.littletiles.LittleTiles;
 
+/** Shows how many tile blocks have been meshed during the last second and how long it took on average. */
 public class LittleTilesProfilerOverlay {
     
-    private static boolean showDebugInfo = false;
-    public static int chunkUpdates = 0;
-    public static int uploaded = 0;
-    
-    private static int updateTime = 20;
+    private static final int UPDATE_TIME = 20;
     private static int updateTicker = 0;
     
-    private static List<Long> durations;
+    /** Null while not active. Filled by the meshing threads. */
+    private static volatile List<Long> durations;
+    private static int meshed;
     private static long averageDuration;
     
     private static DecimalFormat df = new DecimalFormat("0.##");
-    private static Minecraft mc = Minecraft.getInstance();
+    private static final Minecraft mc = Minecraft.getInstance();
+    
+    public static void register() {
+        ClientTickEvents.END_CLIENT_TICK.register(client -> tick());
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(LittleTiles.MODID, "profiler"), (graphics, tickDelta) -> render(graphics));
+    }
     
     public static boolean isActive() {
-        return showDebugInfo;
+        return durations != null;
     }
     
     private static String format(Object value) {
@@ -57,95 +57,48 @@ public class LittleTilesProfilerOverlay {
     }
     
     public static void start() {
+        meshed = 0;
+        averageDuration = 0;
         durations = new ArrayList<>();
-        showDebugInfo = true;
     }
     
     public static void stop() {
         durations = null;
-        showDebugInfo = false;
     }
     
+    /** @param duration
+     *            in nanoseconds */
     public static void finishBuildingCache(long duration) {
+        var durations = LittleTilesProfilerOverlay.durations;
+        if (durations != null)
+            synchronized (durations) {
+                durations.add(duration);
+            }
+    }
+    
+    private static void tick() {
+        var durations = LittleTilesProfilerOverlay.durations;
+        if (durations == null || ++updateTicker < UPDATE_TIME)
+            return;
+        updateTicker = 0;
         synchronized (durations) {
-            durations.add(duration);
+            meshed = durations.size();
+            averageDuration = (long) durations.stream().mapToLong(Long::longValue).average().orElse(0);
+            durations.clear();
         }
     }
     
-    @SubscribeEvent
-    public static void onTick(ClientTickEvent.Post event) {
-        updateTicker++;
-        if (updateTicker > updateTime) {
-            chunkUpdates = 0;
-            uploaded = 0;
-            updateTicker = 0;
-            if (durations != null)
-                synchronized (durations) {
-                    averageDuration = 0;
-                    if (!durations.isEmpty()) {
-                        for (int i = 0; i < durations.size(); i++)
-                            averageDuration += durations.get(i);
-                        averageDuration /= durations.size();
-                        durations.clear();
-                    }
-                }
-        }
-    }
-    
-    @SubscribeEvent
-    public static void onRender(RenderGuiEvent.Post event) {
-        if (!mc.isPaused() && !mc.gui.hud.isHidden() && mc.level != null && RenderingThread.THREADS != null) {
-            
-            RenderSystem.defaultBlendFunc();
-            
-            GuiGraphics graphics = event.getGuiGraphics();
-            List<String> warnings = new ArrayList<>();
-            if (!warnings.isEmpty()) {
-                for (int i = 0; i < warnings.size(); i++) {
-                    String warning = warnings.get(i);
-                    int k = mc.font.width(warning);
-                    int i1 = 2 + mc.font.lineHeight * i;
-                    graphics.fill(1, i1 - 1, 2 + k + 1, i1 + mc.font.lineHeight - 1, -1873784752);
-                    graphics.drawString(mc.font, warning, 2, i1, 14737632);
-                }
-            }
-            
-            if (showDebugInfo) {
-                List<String> list = new ArrayList<>();
-                
-                PairList<String, Object> details = new PairList<>();
-                details.add("ThreadCount", RenderingThread.THREADS.size());
-                details.add("Levels", RenderingThread.QUEUE.levelCount());
-                details.add("Sections", RenderingThread.QUEUE.sectionCount());
-                details.add("Triggered", uploaded + chunkUpdates);
-                details.add("Queue", RenderingThread.queueSize());
-                
-                if (averageDuration > 1000)
-                    details.add("Average", averageDuration / 1000 + "ms");
-                else
-                    details.add("Average", averageDuration + "ns");
-                
-                list.add(format(details));
-                details.clear();
-                
-                details.add("Item Cache", LittleTilesClient.ITEM_RENDER_CACHE.countCaches());
-                
-                list.add(format(details));
-                details.clear();
-                
-                for (int i = 0; i < list.size(); ++i) {
-                    String s = list.get(i);
-                    
-                    if (!Strings.isNullOrEmpty(s)) {
-                        int j = mc.font.lineHeight;
-                        int k = mc.font.width(s);
-                        int i1 = 2 + j * i;
-                        graphics.fill(1, i1 - 1, 2 + k + 1, i1 + j - 1, -1873784752);
-                        graphics.drawString(mc.font, s, 2, i1, 14737632);
-                    }
-                }
-            }
-        }
+    private static void render(GuiGraphicsExtractor graphics) {
+        if (!isActive() || mc.isPaused() || mc.gui.hud.isHidden() || mc.level == null)
+            return;
+        
+        PairList<String, Object> details = new PairList<>();
+        details.add("Meshed", meshed);
+        details.add("Average", averageDuration > 1000000 ? format(averageDuration / 1000000D) + "ms" : format(averageDuration / 1000D) + "us");
+        
+        String text = format(details);
+        graphics.fill(1, 1, 2 + mc.font.width(text) + 1, 1 + mc.font.lineHeight, -1873784752);
+        graphics.text(mc.font, text, 2, 2, 0xFFE0E0E0);
     }
     
 }

@@ -17,7 +17,6 @@ import net.minecraft.world.item.ItemStack;
 import team.creative.creativecore.common.util.math.base.Facing;
 import team.creative.creativecore.common.util.mc.NBTUtils;
 import team.creative.littletiles.LittleTiles;
-import team.creative.littletiles.api.common.tool.ILittleTool;
 import team.creative.littletiles.common.block.little.tile.group.LittleGroup;
 import team.creative.littletiles.common.block.little.tile.parent.IStructureParentCollection;
 import team.creative.littletiles.common.grid.LittleGrid;
@@ -57,7 +56,6 @@ public class LittlePremadeRegistry {
         int loaded = 0;
         for (LittlePremadeType type : STRUCTURES) {
             try {
-                ItemStack stack = type.createItemStackEmpty();
                 CompoundTag structureNBT = new CompoundTag();
                 structureNBT.putString("id", type.id);
                 CompoundTag nbt = TagParser.parseCompoundFully(IOUtils.toString(LittleStructurePremade.class.getClassLoader().getResourceAsStream(
@@ -67,8 +65,6 @@ public class LittlePremadeRegistry {
                 nbt.put(LittleGroup.STRUCTURE_KEY, structureNBT);
                 if (originalNBT != null)
                     NBTUtils.mergeNotOverwrite(structureNBT, originalNBT);
-                ILittleTool.setData(stack, nbt);
-                
                 var grid = LittleGrid.get(nbt);
                 if (grid == null)
                     continue;
@@ -77,9 +73,8 @@ public class LittlePremadeRegistry {
                 
                 CompoundTag stackNBT = new CompoundTag();
                 stackNBT.put(LittleGroup.STRUCTURE_KEY, structureNBT);
-                ILittleTool.setData(stack, stackNBT);
                 
-                PREVIEWS.put(type.id, new LittlePremadePreview(previews, stack));
+                PREVIEWS.put(type.id, new LittlePremadePreview(previews, type, stackNBT));
                 loaded++;
             } catch (Exception e) {
                 e.printStackTrace();
@@ -139,12 +134,12 @@ public class LittlePremadeRegistry {
     public static ItemStack tryCreateStack(String id) {
         LittlePremadePreview preview = PREVIEWS.get(id);
         if (preview != null)
-            return preview.stack.copy();
+            return preview.createStack();
         return ItemStack.EMPTY;
     }
     
     public static ItemStack createStack(String id) {
-        return PREVIEWS.get(id).stack.copy();
+        return PREVIEWS.get(id).createStack();
     }
     
     public static void initStructures() {

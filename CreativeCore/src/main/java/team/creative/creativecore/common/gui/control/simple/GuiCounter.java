@@ -29,7 +29,7 @@ public class GuiCounter extends GuiParent {
         super(parent, name);
         this.min = min;
         this.max = max;
-        dist().setFlow(GuiFlow.STACK_X);
+        setFlow(GuiFlow.STACK_X); // there is no dist handler on the server
         this.setSpacing(1);
         this.textfield = new GuiTextfield(this, "value", "" + Mth.clamp(value, min, max)).setDim(20, 10).setNumbersIncludingNegativeOnly();
         this.buttons = new GuiParent(this, GuiFlow.STACK_Y);

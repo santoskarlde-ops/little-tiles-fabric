@@ -4,6 +4,8 @@ import java.util.List;
 
 import javax.annotation.Nullable;
 
+import net.fabricmc.api.EnvType;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
 import team.creative.creativecore.common.gui.Align;
 import team.creative.creativecore.common.gui.GuiParent;
@@ -11,6 +13,7 @@ import team.creative.creativecore.common.gui.IGuiParent;
 import team.creative.creativecore.common.gui.control.simple.GuiButton;
 import team.creative.creativecore.common.gui.flow.GuiFlow;
 import team.creative.creativecore.common.util.mc.ColorUtils;
+import team.creative.littletiles.client.gui.GuiClientInputs;
 import team.creative.littletiles.common.gui.signal.GeneratePatternException;
 import team.creative.littletiles.common.gui.signal.GuiSignalConnection;
 import team.creative.littletiles.common.gui.signal.GuiSignalController;
@@ -20,6 +23,10 @@ import team.creative.littletiles.common.structure.signal.input.SignalInputCondit
 import team.creative.littletiles.common.structure.signal.input.SignalInputCondition.SignalPosition;
 
 public abstract class GuiSignalNode extends GuiParent {
+    static {
+        if (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT)
+            GuiClientInputs.registerSignalNode();
+    }
     
     private int x = -1;
     private int y = -1;
@@ -104,6 +111,10 @@ public abstract class GuiSignalNode extends GuiParent {
     }
     public boolean testForDoubleClick(double x, double y, int button) {
         return button != 1;
+    }
+    
+    public boolean mouseDoubleClicked(double x, double y, int button) {
+        return false;
     }
     
     public boolean removable() {

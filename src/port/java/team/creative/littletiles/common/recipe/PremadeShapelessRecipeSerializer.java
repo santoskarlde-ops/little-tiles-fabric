@@ -18,8 +18,7 @@ public final class PremadeShapelessRecipeSerializer {
             ((ShapelessRecipeAccessor) recipe).littletiles$getResult().create()))
     ).apply(instance, (recipe, structure) -> {
         ShapelessRecipeAccessor accessor = (ShapelessRecipeAccessor) recipe;
-        ItemStackTemplate result = ItemStackTemplate.fromNonEmptyStack(
-            ItemPremadeStructure.of(accessor.littletiles$getResult().create(), structure));
+        ItemStackTemplate result = ItemPremadeStructure.of(accessor.littletiles$getResult(), structure);
         return new ShapelessRecipe(new CommonInfo(recipe.showNotification()),
             new CraftingBookInfo(recipe.category(), recipe.group()), result, accessor.littletiles$getIngredients());
     }));

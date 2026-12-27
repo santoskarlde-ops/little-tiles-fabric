@@ -72,14 +72,14 @@ public class GuiGlove extends GuiConfigureTool {
         parent.add(new GuiGridConfig(parent, "grid", getPlayer(), PlacementPlayerSetting.grid(getPlayer()), LittleTilesClient::grid));
         
         GuiStackSelector selector = new GuiStackSelector(left, "preview", LittleGuiUtils.getCollector(getPlayer()), true);
+        left.add(selector); // add first, selecting raises an event which needs the control
         selector.setSelectedForce(element.getBlock().getStack());
-        left.add(selector);
         
         GuiParent right = new GuiParent(this, GuiFlow.STACK_Y).setAlign(Align.STRETCH);
         upper.add(right);
         
         GuiComboBox<PlacementMode> modeBox = new GuiComboBox<>(right, "mode", PlacementMode.map());
-        modeBox.select(PlacementPlayerSetting.placementMode(getPlayer()));
+        modeBox.selectSilent(PlacementPlayerSetting.placementMode(getPlayer()));
         right.add(modeBox);
         right.add(new GuiLabel(right, "text"));
         raiseEvent(new GuiControlChangedEvent(modeBox));

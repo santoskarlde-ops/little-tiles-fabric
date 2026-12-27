@@ -5,8 +5,6 @@ import java.util.Arrays;
 import java.util.List;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.core.BlockPos;
@@ -17,9 +15,9 @@ import team.creative.creativecore.common.config.api.CreativeConfig;
 import team.creative.creativecore.common.util.mc.ColorUtils;
 import team.creative.creativecore.common.util.type.Color;
 import team.creative.littletiles.api.common.tool.ILittleMeasure;
-import team.creative.littletiles.client.render.mc.MeshDataExtender;
 import team.creative.littletiles.client.render.overlay.OverlayRenderer;
 import team.creative.littletiles.client.render.overlay.OverlayRenderer.OverlayGuiLayer;
+import team.creative.littletiles.client.render.overlay.PreviewMesh;
 import team.creative.littletiles.client.render.overlay.PreviewRenderer;
 import team.creative.littletiles.client.render.overlay.PreviewRenderer.BoxRenderResult;
 import team.creative.littletiles.client.tool.mode.BuildingModeTopBar.BuildingModeInfo;
@@ -60,10 +58,7 @@ public class BuildingModeMeasures extends BuildingModeToggle implements Building
     }
     
     private void removeCache() {
-        if (result != null) {
-            result.close();
-            result = null;
-        }
+        result = null;
         builtCache = false;
     }
     
@@ -79,26 +74,14 @@ public class BuildingModeMeasures extends BuildingModeToggle implements Building
         if (!lines || !enabled())
             return false;
         
-        renderer.setupPreviewRenderer(true);
-        RenderSystem.disableCull();
-        RenderSystem.setShaderColor(1, 1, 1, 1);
-        
         if (result != null)
-            renderer.renderSeethroughLines(cam, lines, result.pos(), result.data(), -1);
+            renderer.renderSeethroughLines(cam, result.pos(), result.data(), -1);
         
-        toolMeasurements = renderer.manager.tool().measurements();
         if (toolMeasurements != null) {
-            var result = buildTapes(renderer, toolMeasurements);
-            if (result != null)
-                renderer.renderSeethroughLines(cam, lines, result.pos(), result.data(), -1);
-            result.close();
-            result = null;
+            var toolResult = buildTapes(renderer, toolMeasurements);
+            if (toolResult != null)
+                renderer.renderSeethroughLines(cam, toolResult.pos(), toolResult.data(), -1);
         }
-        
-        RenderSystem.setShaderColor(1, 1, 1, 1);
-        RenderSystem.enableCull();
-        RenderSystem.applyModelViewMatrix();
-        
         return false;
     }
     
@@ -109,6 +92,8 @@ public class BuildingModeMeasures extends BuildingModeToggle implements Building
             return;
         for (LittleMeasurement measurement : tapes)
             measurement.overlay(renderer, overlay, cam);
+        
+        toolMeasurements = renderer.manager.tool().measurements(); // The gui comes before the world, which uses the same list
         if (toolMeasurements != null)
             for (LittleMeasurement measurement : toolMeasurements)
                 measurement.overlay(renderer, overlay, cam);
@@ -118,21 +103,16 @@ public class BuildingModeMeasures extends BuildingModeToggle implements Building
         if (measurements.isEmpty())
             return null;
         
-        ByteBufferBuilder buffer = renderer.createBuffer();
-        var builder = renderer.createBuilder(buffer, true);
-        
+        PreviewMesh mesh = new PreviewMesh();
         BlockPos pos = renderer.player().blockPosition();
         
         PoseStack pose = new PoseStack();
         pose.translate(-pos.getX(), -pos.getY(), -pos.getZ());
         
         for (LittleMeasurement measurement : measurements)
-            measurement.build(renderer, pose, builder);
+            measurement.build(renderer, pose, mesh);
         
-        var mesh = builder.build();
-        if (mesh instanceof MeshDataExtender m)
-            m.keepAlive(true);
-        return new BoxRenderResult(null, pos, buffer, mesh);
+        return new BoxRenderResult(null, pos, mesh);
     }
     
     @Override

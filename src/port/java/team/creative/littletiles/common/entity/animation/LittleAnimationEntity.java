@@ -22,7 +22,6 @@ import net.fabricmc.api.Environment;
 import team.creative.creativecore.common.network.CreativePacket;
 import team.creative.creativecore.common.util.math.vec.Vec3d;
 import team.creative.littletiles.LittleTilesRegistry;
-import team.creative.littletiles.client.render.entity.LittleAnimationRenderManager;
 import team.creative.littletiles.client.render.entity.LittleEntityRenderManager;
 import team.creative.littletiles.common.action.exception.LittleActionException;
 import team.creative.littletiles.common.block.entity.BETiles;
@@ -96,7 +95,7 @@ public class LittleAnimationEntity extends LittleEntity<LittleAnimationEntityPhy
     
     protected void beforeInitalPlacement() {
         if (level().isClientSide())
-            getSubLevel().renderManager = LittleAnimationRenderManager.of(this);
+            getSubLevel().renderManager = new LittleEntityRenderManager(this);
     }
     
     @Override
@@ -246,7 +245,7 @@ public class LittleAnimationEntity extends LittleEntity<LittleAnimationEntityPhy
         }
         setSubLevel(new LittleAnimationLevel(level()), absolute.rotationCenter);
         setCenter(absolute);
-        ((LittleAnimationLevel) subLevel).renderManager = LittleAnimationRenderManager.of(this);
+        ((LittleAnimationLevel) subLevel).renderManager = new LittleEntityRenderManager(this);
         loadBlocks(TagValueInput.create(ProblemReporter.DISCARDING, level().registryAccess(), extraData));
         physic.load(extraData.getCompound("physic").orElse(new CompoundTag()));
         this.structure = new StructureConnection((Level) subLevel, extraData.getCompound("st").orElse(new CompoundTag()));

@@ -113,8 +113,6 @@ public abstract class LittleEntityPhysic<T extends LittleEntity<? extends Little
         boolean originChanged = parent.getOrigin().hasChanged();
         if (bbChanged || originChanged) {
             parent.setBoundingBox(VecOriginPose.of(parent.getOrigin()).transform(bb).toVanilla());
-            parent.getOrigin().tick();
-            
             Vec3d deltaMovement = center != null ? new Vec3d(center) : new Vec3d(parent.getBoundingBox().getCenter());
             center = parent.getBoundingBox().getCenter();
             deltaMovement.x = center.x - deltaMovement.x;
@@ -351,12 +349,8 @@ public abstract class LittleEntityPhysic<T extends LittleEntity<? extends Little
                 entity.setOldPosAndRot();
                 var moved = new Vec3(moveX, moveY, moveZ);
                 entity.move(MoverType.SELF, moved);
-                // The old NeoForge mixin exposed an animation-only push field.
-                // Keep the vanilla movement in the port; the mixin is excluded.
-                entity.setDeltaMovement(entity.getDeltaMovement().add(moved));
-                if (LittleTiles.CONFIG.general.enableCollisionMotion)
-                    entity.setDeltaMovement(entity.getDeltaMovement().subtract(moved)); // Delta movement is removed, this is done so the entity does not speed up unreasonable
-                    
+                // The push is not added to the delta movement, otherwise the entity would speed up unreasonably
+                
                 if (moveX != 0 || moveZ != 0)
                     collidedHorizontally = true;
                 if (moveY != 0) {

@@ -11,7 +11,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.InputEvent;
 import team.creative.littletiles.client.LittleTilesClient;
 import team.creative.littletiles.client.render.overlay.OverlayRenderer;
 import team.creative.littletiles.client.render.overlay.PreviewRenderer;
@@ -122,7 +121,10 @@ public abstract class LittleTool {
             disableBuildingMode();
     }
     
-    public void mouseInput(InputEvent.MouseButton.Pre event) {}
+    /** Only called if no screen is open. Return true to consume the click, which means that neither the other click methods nor vanilla will receive it. */
+    public boolean mousePressed(int button) {
+        return false;
+    }
     
     public boolean onRightClick(PreviewRenderer renderer, Level level, BlockHitResult result) {
         return true;

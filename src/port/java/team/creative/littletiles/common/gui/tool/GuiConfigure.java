@@ -13,8 +13,16 @@ import team.creative.creativecore.common.gui.GuiLayer;
 import team.creative.creativecore.common.gui.sync.GuiSyncLocal;
 import team.creative.creativecore.common.util.inventory.ContainerSlotView;
 import team.creative.littletiles.client.LittleTilesClient;
+import team.creative.littletiles.client.gui.GuiClientInputs;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.loader.api.FabricLoader;
 
 public abstract class GuiConfigure extends GuiLayer {
+    static {
+        if (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT)
+            GuiClientInputs.registerConfigure();
+    }
+    
     
     public ContainerSlotView tool;
     public final GuiSyncLocal<CompoundTag> SAVE_CONFIG = getSyncHolder().register("save_config", nbt -> {
@@ -49,7 +57,8 @@ public abstract class GuiConfigure extends GuiLayer {
         return false;
     }
     public void closed() {
-        if (isClient()) {
+        // on a forced disconnect the level handlers are already gone and there is no server left to save to
+        if (isClient() && LittleTilesClient.ACTION_HANDLER != null) {
             PatchedDataComponentMap map = new PatchedDataComponentMap(DataComponentMap.EMPTY);
             if (save(map)) {
                 DataResult<Tag> dataresult = DataComponentPatch.CODEC.encode(map.asPatch(), NbtOps.INSTANCE, new CompoundTag());

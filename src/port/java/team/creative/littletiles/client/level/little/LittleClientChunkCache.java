@@ -5,9 +5,11 @@ import java.util.function.BooleanSupplier;
 
 import javax.annotation.Nullable;
 
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.client.multiplayer.ClientChunkCache;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.SectionPos;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
@@ -68,9 +70,43 @@ public class LittleClientChunkCache extends ClientChunkCache {
     public int getLoadedChunksCount() {
         return this.chunks.size();
     }
-    public void onLightUpdate(LightLayer layer, SectionPos pos) {
-        getLevel().renderManager.setSectionDirty(pos.x(), pos.y(), pos.z());
+    @Override
+    public void onLightUpdate(LightLayer layer, SectionPos pos) {} // Rendered with the light of the real level
+    
+    // Everything below uses the storage of the parent, which does not exist. It is only important for the occlusion culling of the level renderer.
+    
+    @Override
+    public void replaceBiomes(int x, int z, FriendlyByteBuf buffer) {
+        LevelChunk chunk = getChunk(x, z, ChunkStatus.FULL, false);
+        if (chunk != null)
+            chunk.replaceBiomes(buffer);
     }
+    
+    @Override
+    public void onSectionEmptinessChanged(int x, int y, int z, boolean empty) {}
+    
+    @Override
+    public LongOpenHashSet addedEmptySections() {
+        return new LongOpenHashSet();
+    }
+    
+    @Override
+    public LongOpenHashSet removedEmptySections() {
+        return new LongOpenHashSet();
+    }
+    
+    @Override
+    public LongOpenHashSet addedLoadedChunks() {
+        return new LongOpenHashSet();
+    }
+    
+    @Override
+    public LongOpenHashSet removedLoadedChunks() {
+        return new LongOpenHashSet();
+    }
+    
+    @Override
+    public void flipUpdateTrackingSets() {}
     
     public void addEntity(Entity entity) {}
     

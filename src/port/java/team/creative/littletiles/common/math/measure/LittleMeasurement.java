@@ -4,7 +4,7 @@ import java.util.List;
 
 import javax.annotation.Nullable;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.nbt.CompoundTag;
@@ -79,7 +79,7 @@ public abstract class LittleMeasurement {
     
     public LittleMeasurement() {}
     
-    public abstract void build(PreviewRenderer renderer, PoseStack pose, BufferBuilder builder);
+    public abstract void build(PreviewRenderer renderer, PoseStack pose, VertexConsumer builder);
     
     public abstract void overlay(PreviewRenderer renderer, OverlayRenderer overlay, Vec3 cam);
     

@@ -1,5 +1,7 @@
 package team.creative.littletiles;
 
+import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import com.mojang.serialization.Codec;
@@ -82,30 +84,40 @@ import team.creative.littletiles.common.structure.type.premade.LittleStructurePr
 
 public class LittleTilesRegistry {
     
+    // Blocks and items read their registry id while being constructed, so it has to be set beforehand
+    
+    private static Item.Properties itemProperties(String name) {
+        return new Item.Properties().setId(ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(LittleTiles.MODID, name)));
+    }
+    
+    private static BlockBehaviour.Properties blockProperties(String name) {
+        return BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(LittleTiles.MODID, name)));
+    }
+    
     // ITEMS
     
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(BuiltInRegistries.ITEM, LittleTiles.MODID);
     
-    public static final DeferredHolder<Item, Item> HAMMER = ITEMS.register("hammer", () -> new ItemLittleHammer());
-    public static final DeferredHolder<Item, Item> BLUEPRINT = ITEMS.register("blueprint", () -> new ItemLittleBlueprint());
-    public static final DeferredHolder<Item, Item> ITEM_TILES = ITEMS.register("multi_tiles", () -> new ItemMultiTiles());
-    public static final DeferredHolder<Item, Item> SAW = ITEMS.register("saw", () -> new ItemLittleSaw());
-    public static final DeferredHolder<Item, Item> BAG = ITEMS.register("bag", () -> new ItemLittleBag());
-    public static final DeferredHolder<Item, Item> WRENCH = ITEMS.register("wrench", () -> new ItemLittleWrench());
-    public static final DeferredHolder<Item, Item> SCREWDRIVER = ITEMS.register("screwdriver", () -> new ItemLittleScrewdriver());
-    public static final DeferredHolder<Item, Item> CHISEL = ITEMS.register("chisel", () -> new ItemLittleChisel());
-    public static final DeferredHolder<Item, Item> PAINT_BRUSH = ITEMS.register("paint_brush", () -> new ItemLittlePaintBrush());
-    public static final DeferredHolder<Item, Item> GLOVE = ITEMS.register("glove", () -> new ItemLittleGlove());
-    public static final DeferredHolder<Item, Item> PREMADE = ITEMS.register("premade", () -> new ItemPremadeStructure());
-    public static final DeferredHolder<Item, Item> MEASURE_TAPE = ITEMS.register("measure_tape", () -> new ItemLittleMeasureTape());
+    public static final DeferredHolder<Item, Item> HAMMER = ITEMS.register("hammer", x -> new ItemLittleHammer(itemProperties(x)));
+    public static final DeferredHolder<Item, Item> BLUEPRINT = ITEMS.register("blueprint", x -> new ItemLittleBlueprint(itemProperties(x)));
+    public static final DeferredHolder<Item, Item> ITEM_TILES = ITEMS.register("multi_tiles", x -> new ItemMultiTiles(itemProperties(x)));
+    public static final DeferredHolder<Item, Item> SAW = ITEMS.register("saw", x -> new ItemLittleSaw(itemProperties(x)));
+    public static final DeferredHolder<Item, Item> BAG = ITEMS.register("bag", x -> new ItemLittleBag(itemProperties(x)));
+    public static final DeferredHolder<Item, Item> WRENCH = ITEMS.register("wrench", x -> new ItemLittleWrench(itemProperties(x)));
+    public static final DeferredHolder<Item, Item> SCREWDRIVER = ITEMS.register("screwdriver", x -> new ItemLittleScrewdriver(itemProperties(x)));
+    public static final DeferredHolder<Item, Item> CHISEL = ITEMS.register("chisel", x -> new ItemLittleChisel(itemProperties(x)));
+    public static final DeferredHolder<Item, Item> PAINT_BRUSH = ITEMS.register("paint_brush", x -> new ItemLittlePaintBrush(itemProperties(x)));
+    public static final DeferredHolder<Item, Item> GLOVE = ITEMS.register("glove", x -> new ItemLittleGlove(itemProperties(x)));
+    public static final DeferredHolder<Item, Item> PREMADE = ITEMS.register("premade", x -> new ItemPremadeStructure(itemProperties(x)));
+    public static final DeferredHolder<Item, Item> MEASURE_TAPE = ITEMS.register("measure_tape", x -> new ItemLittleMeasureTape(itemProperties(x)));
     
-    public static final DeferredHolder<Item, Item> BLOCK_INGREDIENT = ITEMS.register("blockingredient", () -> new ItemBlockIngredient());
+    public static final DeferredHolder<Item, Item> BLOCK_INGREDIENT = ITEMS.register("blockingredient", x -> new ItemBlockIngredient(itemProperties(x)));
     
-    public static final DeferredHolder<Item, Item> BLACK_COLOR = ITEMS.register("bottle_black", () -> new ItemColorIngredient(ColorIngredientType.black));
-    public static final DeferredHolder<Item, Item> CYAN_COLOR = ITEMS.register("bottle_cyan", () -> new ItemColorIngredient(ColorIngredientType.cyan));
-    public static final DeferredHolder<Item, Item> MAGENTA_COLOR = ITEMS.register("bottle_magenta", () -> new ItemColorIngredient(ColorIngredientType.magenta));
-    public static final DeferredHolder<Item, Item> YELLOW_COLOR = ITEMS.register("bottle_yellow", () -> new ItemColorIngredient(ColorIngredientType.yellow));
-    public static final DeferredHolder<Item, Item> ALPHA_COLOR = ITEMS.register("bottle_alpha", () -> new ItemColorIngredient(ColorIngredientType.alpha));
+    public static final DeferredHolder<Item, Item> BLACK_COLOR = ITEMS.register("bottle_black", x -> new ItemColorIngredient(itemProperties(x), ColorIngredientType.black));
+    public static final DeferredHolder<Item, Item> CYAN_COLOR = ITEMS.register("bottle_cyan", x -> new ItemColorIngredient(itemProperties(x), ColorIngredientType.cyan));
+    public static final DeferredHolder<Item, Item> MAGENTA_COLOR = ITEMS.register("bottle_magenta", x -> new ItemColorIngredient(itemProperties(x), ColorIngredientType.magenta));
+    public static final DeferredHolder<Item, Item> YELLOW_COLOR = ITEMS.register("bottle_yellow", x -> new ItemColorIngredient(itemProperties(x), ColorIngredientType.yellow));
+    public static final DeferredHolder<Item, Item> ALPHA_COLOR = ITEMS.register("bottle_alpha", x -> new ItemColorIngredient(itemProperties(x), ColorIngredientType.alpha));
     
     // DATA COMPONENTS
     
@@ -151,58 +163,58 @@ public class LittleTilesRegistry {
     
     public static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(BuiltInRegistries.BLOCK, LittleTiles.MODID);
     
-    public static final DeferredHolder<Block, Block> BLOCK_TILES = BLOCKS.register("tiles", () -> new BlockTile(false, false));
-    public static final DeferredHolder<Block, Block> BLOCK_TILES_TICKING = BLOCKS.register("tiles_ticking", () -> new BlockTile(true, false));
-    public static final DeferredHolder<Block, Block> BLOCK_TILES_RENDERED = BLOCKS.register("tiles_rendered", () -> new BlockTile(false, true));
-    public static final DeferredHolder<Block, Block> BLOCK_TILES_TICKING_RENDERED = BLOCKS.register("tiles_ticking_rendered", () -> new BlockTile(true, true));
+    public static final DeferredHolder<Block, Block> BLOCK_TILES = BLOCKS.register("tiles", x -> new BlockTile(blockProperties(x), false, false));
+    public static final DeferredHolder<Block, Block> BLOCK_TILES_TICKING = BLOCKS.register("tiles_ticking", x -> new BlockTile(blockProperties(x), true, false));
+    public static final DeferredHolder<Block, Block> BLOCK_TILES_RENDERED = BLOCKS.register("tiles_rendered", x -> new BlockTile(blockProperties(x), false, true));
+    public static final DeferredHolder<Block, Block> BLOCK_TILES_TICKING_RENDERED = BLOCKS.register("tiles_ticking_rendered", x -> new BlockTile(blockProperties(x), true, true));
     
-    public static final DeferredHolder<Block, Block> CLEAN = register("colored_clean", () -> new Block(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
-    public static final DeferredHolder<Block, Block> FLOOR = register("colored_floor", () -> new Block(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
-    public static final DeferredHolder<Block, Block> GRAINY_BIG = register("colored_grainy_big", () -> new Block(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
-    public static final DeferredHolder<Block, Block> GRAINY = register("colored_grainy", () -> new Block(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
-    public static final DeferredHolder<Block, Block> GRAINY_LOW = register("colored_grainy_low", () -> new Block(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
-    public static final DeferredHolder<Block, Block> BRICK = register("colored_brick", () -> new Block(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
-    public static final DeferredHolder<Block, Block> BRICK_BIG = register("colored_brick_big", () -> new Block(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
-    public static final DeferredHolder<Block, Block> BORDERED = register("colored_bordered", () -> new Block(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
-    public static final DeferredHolder<Block, Block> CHISELED = register("colored_chiseled", () -> new Block(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
-    public static final DeferredHolder<Block, Block> BROKEN_BRICK_BIG = register("colored_broken_brick_big", () -> new Block(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(
+    public static final DeferredHolder<Block, Block> CLEAN = register("colored_clean", x -> new Block(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
+    public static final DeferredHolder<Block, Block> FLOOR = register("colored_floor", x -> new Block(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
+    public static final DeferredHolder<Block, Block> GRAINY_BIG = register("colored_grainy_big", x -> new Block(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
+    public static final DeferredHolder<Block, Block> GRAINY = register("colored_grainy", x -> new Block(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
+    public static final DeferredHolder<Block, Block> GRAINY_LOW = register("colored_grainy_low", x -> new Block(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
+    public static final DeferredHolder<Block, Block> BRICK = register("colored_brick", x -> new Block(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
+    public static final DeferredHolder<Block, Block> BRICK_BIG = register("colored_brick_big", x -> new Block(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
+    public static final DeferredHolder<Block, Block> BORDERED = register("colored_bordered", x -> new Block(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
+    public static final DeferredHolder<Block, Block> CHISELED = register("colored_chiseled", x -> new Block(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
+    public static final DeferredHolder<Block, Block> BROKEN_BRICK_BIG = register("colored_broken_brick_big", x -> new Block(blockProperties(x).strength(1.5F, 6.0F).mapColor(
         MapColor.SNOW)));
-    public static final DeferredHolder<Block, Block> CLAY = register("colored_clay", () -> new Block(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
-    public static final DeferredHolder<Block, Block> STRIPS = register("colored_strips", () -> new Block(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
-    public static final DeferredHolder<Block, Block> GRAVEL = register("colored_gravel", () -> new Block(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
-    public static final DeferredHolder<Block, Block> SAND = register("colored_sand", () -> new Block(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
-    public static final DeferredHolder<Block, Block> STONE = register("colored_stone", () -> new Block(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
-    public static final DeferredHolder<Block, Block> CORK = register("colored_cork", () -> new Block(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
+    public static final DeferredHolder<Block, Block> CLAY = register("colored_clay", x -> new Block(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
+    public static final DeferredHolder<Block, Block> STRIPS = register("colored_strips", x -> new Block(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
+    public static final DeferredHolder<Block, Block> GRAVEL = register("colored_gravel", x -> new Block(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
+    public static final DeferredHolder<Block, Block> SAND = register("colored_sand", x -> new Block(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
+    public static final DeferredHolder<Block, Block> STONE = register("colored_stone", x -> new Block(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
+    public static final DeferredHolder<Block, Block> CORK = register("colored_cork", x -> new Block(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.SNOW)));
     
-    public static final DeferredHolder<Block, Block> WATER = register("colored_water", () -> new BlockWater(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.COLOR_BLUE)
+    public static final DeferredHolder<Block, Block> WATER = register("colored_water", x -> new BlockWater(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.COLOR_BLUE)
             .noCollision()));
     
-    public static final DeferredHolder<Block, Block> LAVA = register("colored_lava", () -> new BlockLava(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.COLOR_RED)
+    public static final DeferredHolder<Block, Block> LAVA = register("colored_lava", x -> new BlockLava(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.COLOR_RED)
             .noCollision()));
-    public static final DeferredHolder<Block, Block> WHITE_LAVA = register("colored_white_lava", () -> new BlockLava(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).mapColor(MapColor.SNOW)
-            .noCollision().lightLevel(x -> 15)));
+    public static final DeferredHolder<Block, Block> WHITE_LAVA = register("colored_white_lava", x -> new BlockLava(blockProperties(x).strength(1.5F, 6.0F).mapColor(MapColor.SNOW)
+            .noCollision().lightLevel(state -> 15)));
     
-    public static final DeferredHolder<Block, Block> STORAGE_BLOCK = register("storage", () -> new Block(BlockBehaviour.Properties.of().sound(SoundType.WOOD).destroyTime(1.5F).strength(1.5F)));
+    public static final DeferredHolder<Block, Block> STORAGE_BLOCK = register("storage", x -> new Block(blockProperties(x).sound(SoundType.WOOD).destroyTime(1.5F).strength(1.5F)));
     
-    public static final DeferredHolder<Block, Block> FLOWING_WATER = BLOCKS.register("colored_water_flowing", () -> new BlockFlowingWater(WATER.holder()));
+    public static final DeferredHolder<Block, Block> FLOWING_WATER = BLOCKS.register("colored_water_flowing", x -> new BlockFlowingWater(blockProperties(x), WATER.holder()));
     
-    public static final DeferredHolder<Block, Block> FLOWING_LAVA = BLOCKS.register("colored_lava_flowing", () -> new BlockFlowingLava(LAVA.holder()));
-    public static final DeferredHolder<Block, Block> WHITE_FLOWING_LAVA = BLOCKS.register("colored_white_lava_flowing", () -> new BlockFlowingLava(WHITE_LAVA.holder()));
+    public static final DeferredHolder<Block, Block> FLOWING_LAVA = BLOCKS.register("colored_lava_flowing", x -> new BlockFlowingLava(blockProperties(x), LAVA.holder()));
+    public static final DeferredHolder<Block, Block> WHITE_FLOWING_LAVA = BLOCKS.register("colored_white_lava_flowing", x -> new BlockFlowingLava(blockProperties(x), WHITE_LAVA.holder()));
     
-    public static final DeferredHolder<Block, Block> SINGLE_CABLE = BLOCKS.register("cable_single", () -> new RotatedPillarBlock(BlockBehaviour.Properties.of().strength(1.5F, 6.0F).sound(
+    public static final DeferredHolder<Block, Block> SINGLE_CABLE = BLOCKS.register("cable_single", x -> new RotatedPillarBlock(blockProperties(x).strength(1.5F, 6.0F).sound(
         SoundType.WOOD)));
     
-    public static final DeferredHolder<Block, Block> INPUT_ARROW = BLOCKS.register("arrow_input", () -> new BlockArrow());
-    public static final DeferredHolder<Block, Block> OUTPUT_ARROW = BLOCKS.register("arrow_output", () -> new BlockArrow());
+    public static final DeferredHolder<Block, Block> INPUT_ARROW = BLOCKS.register("arrow_input", x -> new BlockArrow(blockProperties(x)));
+    public static final DeferredHolder<Block, Block> OUTPUT_ARROW = BLOCKS.register("arrow_output", x -> new BlockArrow(blockProperties(x)));
     
-    public static final DeferredHolder<Block, Block> SIGNAL_CONVERTER = register("signal_converter", () -> new BlockSignalConverter());
+    public static final DeferredHolder<Block, Block> SIGNAL_CONVERTER = register("signal_converter", x -> new BlockSignalConverter(blockProperties(x)));
     
-    public static final DeferredHolder<Block, Block> MISSING = register("missing", () -> new Block(BlockBehaviour.Properties.of()));
+    public static final DeferredHolder<Block, Block> MISSING = register("missing", x -> new Block(blockProperties(x)));
     
     @SuppressWarnings("unchecked")
-    private static <T extends Block> DeferredHolder<Block, Block> register(String name, Supplier<? extends T> sup) {
-        var ret = BLOCKS.register(name, sup);
-        ITEMS.register(name, () -> new BlockItem(ret.value(), new Item.Properties()));
+    private static <T extends Block> DeferredHolder<Block, Block> register(String name, Function<String, ? extends T> factory) {
+        var ret = BLOCKS.register(name, factory);
+        ITEMS.register(name, x -> new BlockItem(ret.value(), itemProperties(x).useBlockDescriptionPrefix()));
         return (DeferredHolder<Block, Block>) (DeferredHolder<?, ?>) ret;
     }
     
@@ -253,11 +265,14 @@ public class LittleTilesRegistry {
     public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<? extends CraftingRecipe>> PREMADE_RECIPES_SHAPELESS = RECIPE_SERIALIZERS.register(
         "crafting_shapeless_premade", PremadeShapelessRecipeSerializer::create);
     
+    /** All entries are registered while this class loads; the mod entrypoint calls this to choose that moment. */
+    public static void init() {}
+    
     // CREATIVE_TAB
     
-    public static final DeferredRegister<CreativeModeTab> CREATIVE_TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, LittleTiles.MODID);
+    public static final DeferredRegister<CreativeModeTab> CREATIVE_TABS = DeferredRegister.create(BuiltInRegistries.CREATIVE_MODE_TAB, LittleTiles.MODID);
     
-    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB = CREATIVE_TABS.register("items", () -> CreativeModeTab.builder(CreativeModeTab.Row.TOP, 0).icon(() -> new ItemStack(LittleTilesRegistry.HAMMER.value()))
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB = CREATIVE_TABS.register("items", () -> FabricCreativeModeTab.builder().icon(() -> new ItemStack(LittleTilesRegistry.HAMMER.value()))
             .title(Component.translatable("creative_tab.littletiles")).displayItems((features, output) -> {
                 ItemMultiTiles.collectExamples(output);
                 

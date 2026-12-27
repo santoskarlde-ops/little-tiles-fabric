@@ -40,7 +40,7 @@ public class BlockWater extends Block implements ILittleMCBlock, IFakeRenderingB
     
     @Override
     public boolean isFluid(TagKey<Fluid> fluid) {
-        return fluid.equals(FluidTags.LAVA);
+        return fluid.equals(FluidTags.WATER);
     }
     
     @Override

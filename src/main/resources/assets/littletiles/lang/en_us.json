@@ -274,6 +274,7 @@
     "block.littletiles.storage": "Little Storage Block",
     "block.littletiles.signal_converter": "Signal Converter",
     "key.categories.littletiles": "LittleTiles Settings",
+    "key.category.littletiles.main": "LittleTiles Settings",
     "key.little.mirror": "Mirror Preview",
     "key.little.mark": "Mark Preview",
     "key.little.config.item": "Configure Tool",
@@ -494,5 +495,15 @@
     "building.mirror.configure": "Configure",
     "building.mirror.end": "End",
     "building.mirror.tooltip": "Mirror selection mode. Press 'ESC' to exit.",
-    "building.mirror.mode": "%s to draw boxes\n%s on side of a box to enable mirror\n%s to select or deselect box (movable by arrows)\nSHIFT + %s delete box\nSHIFT + DOUBLE %s remove all"
+    "building.mirror.mode": "%s to draw boxes\n%s on side of a box to enable mirror\n%s to select or deselect box (movable by arrows)\nSHIFT + %s delete box\nSHIFT + DOUBLE %s remove all",
+    "commands.open.notloaded": "That position is not loaded",
+    "gui.no_structure": "No structure",
+    "gui.selection.dialog.clear": "Do you want to clear the selection?",
+    "gui.tiles": "tiles",
+    "tile.bed.occupied": "This bed is occupied",
+    "item.littletiles.blockingredient": "Block Ingredient",
+    "block.littletiles.missing": "Missing Block",
+    "gui.interpolationhermite": "hermite",
+    "gui.interpolationcubic": "cubic",
+    "gui.interpolationlinear": "linear"
 }

@@ -45,9 +45,9 @@ dependencies {
 }
 
 processResources {
-    inputs.property 'version', project.mod_version
+    inputs.property 'version', project.version
     filesMatching('fabric.mod.json') {
-        expand 'version': project.mod_version
+        expand 'version': project.version
     }
 }
 
@@ -60,4 +60,38 @@ tasks.withType(JavaCompile).configureEach {
 
 jar {
     from('LICENSE') { rename { "${it}_${project.mod_id}" } }
+}
+
+// ./gradlew runClientGameTest: places, opens, breaks, saves and reloads tiles in a throwaway world.
+// Headless on Linux: gamescope --backend headless -- ./gradlew runClientGameTest
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'lttest'
+        enableGameTests = false
+        eula = true
+    }
+}
+
+// The built jars in a normal (non-dev) client, game directory build/run/production:
+//   gamescope --backend headless -- sh gradlew runProduction [-PprodTest]   (-PprodTest adds the client game tests)
+dependencies {
+    // not transitive: exactly the jar a player downloads, without the gametest modules its POM also lists
+    productionRuntimeMods("net.fabricmc.fabric-api:fabric-api:${project.fabric_version}") { transitive = false }
+}
+def gametestJar = tasks.register('gametestJar', Jar) {
+    from sourceSets.gametest.output
+    archiveClassifier = 'gametest'
+    destinationDirectory = layout.buildDirectory.dir('gametest-libs')
+}
+tasks.register('runProduction', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+    mods.from(project(':CreativeCore').tasks.named('jar'))
+    runDir = layout.buildDirectory.dir('run/production')
+    useXVFB = false
+    if (project.hasProperty('prodTest')) {
+        mods.from(gametestJar)
+        mods.from(configurations.detachedConfiguration(fabricApi.module('fabric-client-gametest-api-v1', project.fabric_version)))
+        jvmArgs.add('-Dfabric.client.gametest')
+    }
+    if (project.hasProperty('quickPlay')) programArgs.addAll('--quickPlaySingleplayer', project.property('quickPlay'))
 }

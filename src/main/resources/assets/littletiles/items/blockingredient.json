@@ -1,0 +1,6 @@
+{
+    "model": {
+        "type": "littletiles:block_ingredient",
+        "base": "littletiles:item/blockingredient"
+    }
+}

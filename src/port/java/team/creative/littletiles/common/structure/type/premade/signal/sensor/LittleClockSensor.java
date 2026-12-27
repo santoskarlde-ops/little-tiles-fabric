@@ -24,7 +24,7 @@ public class LittleClockSensor extends LittleStructurePremade {
         var level = getComponentLevel();
         long dayTime = level.getOverworldClockTime();
         double duration = 24000;
-        double fraction = Mth.clamp(dayTime / duration, 0, 1);
+        double fraction = Math.floorMod(dayTime, (long) duration) / duration; // the clock keeps counting past the first day
         getInput(0).updateState(SignalState.of((int) (fraction * 15)));
     }
     

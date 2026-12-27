@@ -1,8 +1,0 @@
-{
-    "required": true,
-    "package": "team.creative.littletiles.mixin",
-    "compatibilityLevel": "JAVA_21",
-    "mixins": [],
-    "client": [],
-    "minVersion": "0.8"
-}

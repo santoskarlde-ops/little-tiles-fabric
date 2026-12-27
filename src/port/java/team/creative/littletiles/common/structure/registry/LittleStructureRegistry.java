@@ -73,7 +73,7 @@ public class LittleStructureRegistry {
         register("message", LittleStructureMessage.class, LittleStructureMessage::new, LittleAttributeBuilder.NONE).addOutput("message", 1, SignalMode.EQUAL);
         
         LittleStructureBuilder
-                .register(new LittleStructureBuilderType(register("item_holder", LittleItemHolder.class, LittleItemHolder::new, new LittleAttributeBuilder().extraRendering())
+                .register(new LittleStructureBuilderType(register("item_holder", LittleItemHolder.class, LittleItemHolder::new, new LittleAttributeBuilder().tickRendering())
                         .addInput("filled", 1), "frame"));
         
         LittleAxisDoor.load();

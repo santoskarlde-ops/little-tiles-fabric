@@ -1,23 +1,25 @@
 package team.creative.littletiles.server.player;
 
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import java.util.HashMap;
 import java.util.function.Consumer;
 
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import team.creative.littletiles.common.level.little.LittleLevel;
 
 public class LittleServerPlayerConnection {
     
     private LittleServerPlayerConnection() {}
     
-    static {
-        NeoForge.EVENT_BUS.register(LittleServerPlayerConnection.class);
+    public static void register() {
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            for (LittleServerPlayerHandler handler : LISTENERS.values())
+                handler.tick();
+        });
+        ServerPlayerEvents.LEAVE.register(LittleServerPlayerConnection::remove);
     }
     
     private static final HashMap<ServerPlayer, LittleServerPlayerHandler> LISTENERS = new HashMap<>();
@@ -51,17 +53,6 @@ public class LittleServerPlayerConnection {
             consumer.accept(listener);
             listener.level = previous;
         }
-    }
-    
-    @SubscribeEvent
-    public static void tick(ServerTickEvent.Post event) {
-        for (LittleServerPlayerHandler handler : LISTENERS.values())
-            handler.tick();
-    }
-    
-    @SubscribeEvent
-    public static void playerLoggedOut(PlayerLoggedOutEvent event) {
-        LISTENERS.remove(event.getEntity());
     }
     
 }

@@ -49,7 +49,6 @@ import team.creative.littletiles.LittleTilesRegistry;
 import team.creative.littletiles.client.LittleTilesClient;
 import team.creative.littletiles.client.level.ClientLevelExtender;
 import team.creative.littletiles.client.render.entity.LittleEntityRenderManager;
-import team.creative.littletiles.client.render.entity.LittleLevelRenderManager;
 import team.creative.littletiles.common.level.little.LevelBlockChangeListener;
 import team.creative.littletiles.common.level.little.LittleLevel;
 
@@ -61,7 +60,7 @@ public abstract class LittleClientLevel extends ClientLevel implements LittleLev
     
     public boolean preventNeighborUpdate = false;
     
-    public LittleLevelRenderManager renderManager;
+    public LittleEntityRenderManager renderManager;
     private final List<LevelBlockChangeListener> blockChangeListeners = new ArrayList<>();
     
     protected LittleClientLevel(ClientLevelData data, ResourceKey<Level> dimension, boolean debug, long seed, int seaLevel, RegistryAccess.Frozen access) {

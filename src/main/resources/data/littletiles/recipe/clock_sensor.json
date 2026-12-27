@@ -7,9 +7,7 @@
     "category": "redstone",
     "type": "littletiles:crafting_shapeless_premade",
     "ingredients": [
-        {
-            "item": "minecraft:clock"
-        },
+        "minecraft:clock",
         {
             "fabric:type": "littletiles:structure",
             "structure": "single_output1"

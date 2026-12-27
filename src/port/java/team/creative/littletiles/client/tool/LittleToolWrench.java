@@ -5,19 +5,18 @@ import team.creative.littletiles.common.compat.creativecore.VecOriginPose;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.joml.Matrix4f;
-import org.joml.Quaternionf;
 
-import com.mojang.blaze3d.systems.RenderSystem;
+import org.joml.Quaternionfc;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.BlockPos.MutableBlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
@@ -121,14 +120,12 @@ public class LittleToolWrench extends LittleTool {
             return;
         
         Minecraft mc = Minecraft.getInstance();
-        var cameraOrientation = mc.getEntityRenderDispatcher().camera.rotation();
-        var buffer = mc.renderBuffers().bufferSource();
         
         boolean focus = false;
         LittleStructure focusedStructure = null;
         if (Minecraft.getInstance().hasShiftDown()) {
             focus = true;
-            if (mc.hitResult.getType() == Type.BLOCK && mc.hitResult instanceof BlockHitResult b && renderer.level().getBlockState(b.getBlockPos())
+            if (mc.hitResult instanceof BlockHitResult b && b.getType() == Type.BLOCK && renderer.level().getBlockState(b.getBlockPos())
                     .getBlock() instanceof BlockTile) {
                 LittleTileContext tileContext = renderer.selectFocused(b);
                 if (tileContext.isComplete() && tileContext.parent.isStructure())
@@ -138,22 +135,18 @@ public class LittleToolWrench extends LittleTool {
             }
         }
         
-        buffer.endBatch();
-        
         pose.pushPose();
         pose.translate((float) -cam.x, (float) -cam.y, (float) -cam.z);
         for (StructureTooltip s : receivedStructures)
             if (s.visible(focus, focusedStructure))
-                s.render(pose, buffer, mc.font, cameraOrientation);
+                s.render(pose, renderer.collector(), mc.font, renderer.camera().orientation);
         pose.popPose();
-        
-        RenderSystem.disableDepthTest();
-        buffer.endBatch();
-        RenderSystem.enableDepthTest();
     }
     
     @Override
     public boolean onRightClick(PreviewRenderer renderer, Level level, BlockHitResult result) {
+        if (result == null)
+            return false;
         LittleTileContext context = renderer.selectFocused(result);
         if (renderer.isUsingSecondMode()) {
             try {
@@ -192,27 +185,22 @@ public class LittleToolWrench extends LittleTool {
             }
         }
         
-        public void render(PoseStack pose, MultiBufferSource buffer, Font font, Quaternionf cameraOrientation) {
+        public void render(PoseStack pose, SubmitNodeCollector collector, Font font, Quaternionfc cameraOrientation) {
             if (info == null)
                 return;
-            int light = 255;
             pose.pushPose();
             Vec3 pos = this.pos;
             if (structure.getStructureLevel() instanceof IOrientatedLevel l)
                 pos = VecOriginPose.of(l.getOrigin()).transform(pos);
             pose.translate(pos.x, pos.y, pos.z);
-            pose.mulPose(new org.joml.Matrix4f().rotation(cameraOrientation));
+            pose.rotate(cameraOrientation);
             float scale = 0.005F;
             pose.scale(scale, -scale, scale);
-            Matrix4f matrix4f = pose.last().pose();
-            int j = 255;
             
-            int x = 0;
-            for (int i = 0; i < info.size(); i++) {
-                Component text = info.get(i);
-                float f1 = -font.width(text) / 2;
-                font.drawInBatch(text, f1, x, -1, true, matrix4f, buffer, Font.DisplayMode.SEE_THROUGH, j, light);
-                x += 10;
+            int y = 0;
+            for (Component text : info) {
+                collector.submitText(pose, -font.width(text) / 2, y, text.getVisualOrderText(), true, Font.DisplayMode.SEE_THROUGH, LightCoordsUtil.FULL_BRIGHT, -1, 0, 0);
+                y += 10;
             }
             
             pose.popPose();

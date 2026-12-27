@@ -1,41 +1,33 @@
 package team.creative.littletiles.client.render.overlay;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.event.client.player.ClientPreAttackCallback;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.level.BlockOutlineRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult.Type;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered;
-import net.neoforged.neoforge.client.event.RenderHighlightEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.common.util.TriState;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickBlock;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickBlock.Action;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickEmpty;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickEmpty;
 import team.creative.creativecore.common.gui.IGuiParent;
 import team.creative.creativecore.common.util.inventory.ContainerSlotView;
-import team.creative.creativecore.common.util.mc.TickUtils;
-import team.creative.littletiles.LittleTiles;
 import team.creative.littletiles.LittleTilesGuiRegistry;
 import team.creative.littletiles.api.common.tool.ILittleTool;
 import team.creative.littletiles.client.LittleTilesClient;
@@ -47,22 +39,31 @@ import team.creative.littletiles.client.tool.mode.BuildingModeFeatures;
 import team.creative.littletiles.common.action.LittleAction;
 import team.creative.littletiles.common.action.exception.LittleActionException;
 import team.creative.littletiles.common.block.mc.BlockTile;
+import team.creative.littletiles.common.compat.sable.SableManager;
 import team.creative.littletiles.common.gui.tool.GuiConfigure;
 import team.creative.littletiles.common.level.context.ILittleLevelContext;
 import team.creative.littletiles.common.math.vec.LittleHitResult;
-import team.creative.littletiles.common.compat.sable.SableManager;
+import team.creative.littletiles.fabric.client.ClientInputEvents;
 
 public class PreviewManager implements LevelAwareHandler {
     
-    public static final Identifier WHITE_TEXTURE = Identifier.tryBuild(LittleTiles.MODID, "textures/preview.png");
     public static final Minecraft MC = Minecraft.getInstance();
     
     public final PreviewRenderer renderer = new PreviewRenderer(this);
     private ItemStack lastHeld = ItemStack.EMPTY;
     private LittleTool tool;
     
+    /** Has to be created at client init, see the pipelines in PreviewRenderer. */
     public PreviewManager() {
-        NeoForge.EVENT_BUS.register(this);
+        LevelExtractionEvents.END_EXTRACTION.register(context -> extract());
+        LevelRenderEvents.COLLECT_SUBMITS.register(this::render);
+        LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register(this::renderHighlight);
+        ClientPreAttackCallback.EVENT.register(this::onLeftClick);
+        UseBlockCallback.EVENT.register(this::onRightClickBlock);
+        UseItemCallback.EVENT.register(this::onRightClickAir);
+        ClientInputEvents.PICK_BLOCK.register(this::onMouseWheelClick);
+        ClientInputEvents.MOUSE_PRESS.register(button -> tool != null && tool.mousePressed(button));
+        ClientInputEvents.KEY.register(this::keyPressed);
     }
     
     public LittleTool tool() {
@@ -83,16 +84,20 @@ public class PreviewManager implements LevelAwareHandler {
             feature.unloadLevel();
     }
     
-    @SubscribeEvent
-    protected void tick(RenderLevelStageEvent event) {
-        if (event.getStage() != Stage.AFTER_WEATHER)
-            return;
-        if (MC.player == null || MC.gui.screen() instanceof IGuiParent)
+    /** Runs before anything of the frame is rendered. The hud comes afterwards, so labels end up in the same frame. */
+    private void extract() {
+        if (MC.player == null)
             return;
         
-        Player player = MC.player;
+        if (!(MC.gui.screen() instanceof IGuiParent))
+            tick(MC.player);
+        
+        if (shouldRenderTool())
+            tool.renderGui(renderer, LittleTilesClient.OVERLAY_RENDERER, MC.gameRenderer.mainCamera().position());
+    }
+    
+    private void tick(Player player) {
         ItemStack stack = player.getMainHandItem();
-        PoseStack pose = new PoseStack();
         
         if (!ItemStack.isSameItem(stack, lastHeld) || (stack.getItem() instanceof ILittleTool tool && !tool.isCorrectTool(stack, this.tool))) {
             boolean buildingMode = tool != null && tool.buildingMode();
@@ -117,17 +122,22 @@ public class PreviewManager implements LevelAwareHandler {
         }
         
         processKeys(stack, true);
+    }
+    
+    private boolean shouldRenderTool() {
+        return MC.getCameraEntity() instanceof Player && !MC.gui.hud.isHidden() && tool != null && tool.stack.getItem() instanceof ILittleTool;
+    }
+    
+    private void render(LevelRenderContext context) {
+        if (MC.player == null || !shouldRenderTool())
+            return;
         
-        if (tool != null) {
-            Vec3 cam = MC.gameRenderer.mainCamera().position();
-            RenderSystem.enableBlend();
-            
-            tool.render(renderer, pose, cam, false);
-            
-            RenderSystem.depthMask(true);
-            RenderSystem.disableBlend();
-            RenderSystem.defaultBlendFunc();
-        }
+        Vec3 cam = MC.gameRenderer.mainCamera().position();
+        renderer.collector(context.submitNodeCollector());
+        if (LittleAction.canPlace(MC.player) && !(MC.gui.screen() instanceof IGuiParent))
+            tool.render(renderer, new PoseStack(), cam, false);
+        tool.render(renderer, new PoseStack(), cam, true);
+        renderer.collector(null);
     }
     
     private void processKeys(ItemStack stack, boolean execute) {
@@ -173,47 +183,28 @@ public class PreviewManager implements LevelAwareHandler {
                         break;
     }
     
-    @SubscribeEvent
-    protected void drawNonHighlight(RenderLevelStageEvent event) {
-        if (event.getStage() != Stage.AFTER_BLOCK_ENTITIES)
-            return;
-        if (MC.getCameraEntity() instanceof Player && !MC.gui.hud.isHidden() && tool != null && tool.stack.getItem() instanceof ILittleTool) {
-            tool.render(renderer, event.getPoseStack(), MC.gameRenderer.mainCamera().position(), true);
-            tool.renderGui(renderer, LittleTilesClient.OVERLAY_RENDERER, MC.gameRenderer.mainCamera().position());
+    /** Same as the vanilla outline, but only around the tile the player is looking at. */
+    private boolean renderHighlight(LevelRenderContext context, BlockOutlineRenderState outline) {
+        BlockPos pos = outline.pos();
+        if (MC.player == null || !LittleAction.canPlace(MC.player) || !(MC.level.getBlockState(pos).getBlock() instanceof BlockTile block))
+            return true;
+        
+        VoxelShape shape = block.getSelectionShape(MC.level, pos);
+        if (shape.isEmpty())
+            return false;
+        
+        PoseStack pose = new PoseStack();
+        ILittleLevelContext.of(MC.level, pos).transformPose(pose, pos.getX(), pos.getY(), pos.getZ(), MC.gameRenderer.mainCamera().position(), renderer.partialTickTime());
+        var collector = context.submitNodeCollector();
+        float width = MC.gameRenderer.gameRenderState().windowRenderState.appropriateLineWidth;
+        if (outline.highContrast()) {
+            collector.submitShapeOutline(pose, shape, RenderTypes.secondaryBlockOutline(), ARGB.black(255), 7, outline.isTranslucent());
+            collector.submitShapeOutline(pose, shape, RenderTypes.linesDepthBias(), 0xFF57FFE1, width, outline.isTranslucent());
+        } else {
+            RenderType type = MC.gameRenderer.useImprovedTransparency() ? RenderTypes.linesTranslucentNoDepthWrite() : RenderTypes.linesTranslucent();
+            collector.submitShapeOutline(pose, shape, type, ARGB.black(102), width, outline.isTranslucent());
         }
-    }
-    
-    @SubscribeEvent
-    protected void drawHighlight(RenderHighlightEvent.Block event) {
-        Player player = MC.player;
-        Level level = player.level();
-        
-        if (!LittleAction.canPlace(player))
-            return;
-        
-        Vec3 cam = MC.gameRenderer.mainCamera().position();
-        PoseStack pose = event.getPoseStack();
-        
-        if (!event.isCanceled() && level.getBlockState(event.getTarget().getBlockPos()).getBlock() instanceof BlockTile && level.getWorldBorder().isWithinBounds(event.getTarget()
-                .getBlockPos())) {
-            pose.pushPose();
-            pose.setIdentity();
-            BlockPos pos = event.getTarget().getBlockPos();
-            BlockState state = level.getBlockState(pos);
-            VoxelShape shape;
-            if (state.getBlock() instanceof BlockTile block)
-                shape = block.getSelectionShape(level, pos);
-            else
-                shape = state.getShape(level, pos, CollisionContext.of(player));
-            
-            ILittleLevelContext context = ILittleLevelContext.of(level, pos);
-            context.transformPose(pose, pos.getX(), pos.getY(), pos.getZ(), cam, TickUtils.getFrameTime(level()));
-            PreviewRenderer.renderShape(pose, event.getMultiBufferSource().getBuffer(RenderTypes.lines()), shape, 0, 0, 0, 0.0F, 0.0F, 0.0F, 0.4F);
-            pose.popPose();
-            event.setCanceled(true);
-        }
-        
-        RenderSystem.enableCull();
+        return false;
     }
     
     public boolean keyPressed(int keyCode, int scanCode, int action, int modifiers) {
@@ -252,62 +243,38 @@ public class PreviewManager implements LevelAwareHandler {
         return ILittleLevelContext.STANDARD;
     }
     
-    @SubscribeEvent
-    protected void onMouseWheelClick(InteractionKeyMappingTriggered event) {
-        if (!event.isPickBlock() || tool == null)
-            return;
-        BlockHitResult hit = blockHit();
-        
-        if (tool.onMouseWheelClickBlock(renderer, blockHitLevel(), hit)) {
-            event.setCanceled(true);
-            return;
-        }
+    private boolean onMouseWheelClick() {
+        var hit = blockHit();
+        return tool != null && hit != null && tool.onMouseWheelClickBlock(renderer, blockHitLevel(), hit);
     }
     
-    @SubscribeEvent
-    protected void onLeftClickAir(LeftClickEmpty event) {
-        if (!event.getLevel().isClientSide() || tool == null)
-            return;
+    private boolean onLeftClick(Minecraft client, LocalPlayer player, int clickCount) {
+        // Also called while the button is held down, those have no new clicks
+        if (clickCount == 0 || tool == null || player.isSpectator() || player.isHandsBusy())
+            return false;
         
         var hit = blockHit();
-        tool.onLeftClick(renderer, blockHitLevel(), hit);
+        if (hit != null || MC.hitResult == null)
+            tool.onLeftClick(renderer, blockHitLevel(), hit);
+        return false; // Items prevent the block from being broken in canDestroyBlock
     }
     
-    @SubscribeEvent
-    protected void onLeftClickBlock(LeftClickBlock event) {
-        if (!event.getLevel().isClientSide() || tool == null || event.getAction() != Action.START)
-            return;
+    private InteractionResult onRightClickBlock(Player player, Level level, InteractionHand hand, BlockHitResult result) {
+        if (!level.isClientSide() || hand != InteractionHand.MAIN_HAND || tool == null || player != MC.player || player.isSpectator())
+            return InteractionResult.PASS;
         
-        var hit = blockHit();
-        if (tool.onLeftClick(renderer, blockHitLevel(), hit))
-            event.setUseItem(TriState.TRUE);
+        if (tool.onRightClick(renderer, blockHitLevel(), blockHit()))
+            return InteractionResult.CONSUME;
+        return InteractionResult.PASS;
     }
     
-    @SubscribeEvent
-    protected void onRightClickAir(RightClickEmpty event) {
-        if (!event.getLevel().isClientSide() || tool == null)
-            return;
-        var hit = blockHit();
-        tool.onRightClick(renderer, blockHitLevel(), hit);
-    }
-    
-    @SubscribeEvent
-    protected void onRightClickBlock(RightClickBlock event) {
-        if (event.getHand() != InteractionHand.MAIN_HAND || !event.getLevel().isClientSide() || tool == null)
-            return;
+    private InteractionResult onRightClickAir(Player player, Level level, InteractionHand hand) {
+        if (!level.isClientSide() || hand != InteractionHand.MAIN_HAND || tool == null || player != MC.player || player.isSpectator())
+            return InteractionResult.PASS;
         
-        var hit = blockHit();
-        if (tool.onRightClick(renderer, blockHitLevel(), hit)) {
-            event.setCancellationResult(InteractionResult.CONSUME);
-            event.setCanceled(true);
-        }
+        if (MC.hitResult == null || MC.hitResult.getType() == Type.MISS)
+            tool.onRightClick(renderer, blockHitLevel(), blockHit());
+        return InteractionResult.PASS;
     }
     
-    @SubscribeEvent
-    protected void mouseInput(InputEvent.MouseButton.Pre event) {
-        if (tool == null)
-            return;
-        
-        tool.mouseInput(event);
-    }
 }

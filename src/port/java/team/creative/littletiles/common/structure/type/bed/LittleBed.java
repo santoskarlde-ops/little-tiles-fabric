@@ -26,7 +26,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.neoforged.neoforge.event.EventHooks;
@@ -34,6 +33,7 @@ import team.creative.creativecore.common.level.ISubLevel;
 import team.creative.creativecore.common.util.math.base.Facing;
 import team.creative.creativecore.common.util.math.vec.Vec3d;
 import team.creative.littletiles.LittleTiles;
+import team.creative.littletiles.common.block.entity.BETiles;
 import team.creative.littletiles.common.block.little.tile.LittleTileContext;
 import team.creative.littletiles.common.block.little.tile.parent.IStructureParentCollection;
 import team.creative.littletiles.common.packet.structure.BedUpdate;
@@ -49,6 +49,30 @@ public class LittleBed extends LittleStructure {
     
     public LittleBed(LittleStructureType type, IStructureParentCollection mainBlock) {
         super(type, mainBlock);
+    }
+    
+    /** Used to respawn at the bed, see ServerPlayerBedMixin */
+    public static boolean isBedAt(Level level, BlockPos pos) {
+        if (level.getBlockEntity(pos) instanceof BETiles be)
+            for (LittleStructure structure : be.loadedStructures())
+                if (structure instanceof LittleBed)
+                    return true;
+        return false;
+    }
+    
+    /** @return a ServerPlayer.RespawnPosAngle, vanilla does not make that class accessible */
+    public static Object respawnPosition(Vec3 position, BlockPos bed) {
+        try {
+            for (Class<?> clazz : ServerPlayer.class.getDeclaredClasses())
+                if (clazz.getSimpleName().equals("RespawnPosAngle")) {
+                    var of = clazz.getDeclaredMethod("of", Vec3.class, BlockPos.class, float.class);
+                    of.setAccessible(true);
+                    return of.invoke(null, position, bed, 0F);
+                }
+            throw new IllegalStateException("ServerPlayer.RespawnPosAngle not found");
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
     
     private Player sleepingPlayer = null;

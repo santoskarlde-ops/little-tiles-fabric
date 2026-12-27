@@ -386,7 +386,7 @@ public class LittleTransformableBox extends LittleBox {
     
     @Override
     public int[] getArrayExtended(IParentCollection parent, LittleTile tile, LittleServerFace face) {
-        hasOrCreateFaceState(parent, tile, face);
+        // no face state calculation while saving, see LittleBox
         int[] array = new int[7 + data.length];
         array[0] = faceCache;
         array[1] = minX;

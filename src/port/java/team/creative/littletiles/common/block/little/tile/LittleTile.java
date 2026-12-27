@@ -9,7 +9,6 @@ import javax.annotation.Nullable;
 
 import org.joml.Vector3d;
 
-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.tags.TagKey;
@@ -35,7 +34,6 @@ import team.creative.creativecore.common.util.mc.ColorUtils;
 import team.creative.creativecore.common.util.type.list.CopyArrayCollection;
 import team.creative.creativecore.common.util.type.map.HashMapList;
 import team.creative.littletiles.api.common.block.LittleBlock;
-import team.creative.littletiles.client.render.block.LittleBlockClientRegistry;
 import team.creative.littletiles.common.block.little.element.LittleElement;
 import team.creative.littletiles.common.block.little.tile.collection.LittleCollection;
 import team.creative.littletiles.common.block.little.tile.parent.IParentCollection;
@@ -513,17 +511,6 @@ public final class LittleTile extends LittleElement implements Iterable<LittleBo
     @Override
     public String toString() {
         return "[" + getBlockName() + "|" + color + "|" + boxes + "]";
-    }
-    
-    // ================Ingredient================
-    
-    @Environment(EnvType.CLIENT)
-    public boolean canRenderInLayer(ChunkSectionLayer layer) {
-        if (ColorUtils.isInvisible(color))
-            return false;
-        if (ColorUtils.isTransparent(color))
-            return layer == ChunkSectionLayer.TRANSLUCENT;
-        return LittleBlockClientRegistry.canRenderInLayer(getBlock(), layer);
     }
     
 }

@@ -64,9 +64,7 @@ public class LittleAnimationChunkCache extends ChunkSource {
     }
     
     @Override
-    public void onLightUpdate(LightLayer layer, SectionPos pos) {
-        getLevel().renderManager.setSectionDirty(pos.x(), pos.y(), pos.z());
-    }
+    public void onLightUpdate(LightLayer layer, SectionPos pos) {} // Has no light, it is rendered with the one of the real level
     
     @Override
     public LevelLightEngine getLightEngine() {

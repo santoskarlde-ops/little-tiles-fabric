@@ -60,7 +60,7 @@ public class GuiBlueprintMove extends GuiLayer {
             return;
         
         GuiParent upper = new GuiParent(this, GuiFlow.STACK_X);
-        add(upper);
+        add(upper.setExpandable());
         
         GuiParent sidebar = new GuiParent(this, GuiFlow.STACK_Y);
         upper.add(sidebar.setDim(new GuiSizeRatioRules().widthRatio(0.3F).maxWidth(100)).setExpandableY());
@@ -95,7 +95,7 @@ public class GuiBlueprintMove extends GuiLayer {
         row2.add(new GuiBlueprintMoveButton(row2, Facing.DOWN));
         row2.add(new GuiBlueprintMoveButton(row2, Facing.NORTH));
         
-        upper.add(new GuiAnimationPanel(upper, blueprint.tree, blueprint.storage, true, null));
+        upper.add(new GuiAnimationPanel(upper, blueprint.tree, blueprint.storage, true, null).setExpandable());
         
         GuiLeftRightBox bottom = new GuiLeftRightBox(this);
         add(bottom);

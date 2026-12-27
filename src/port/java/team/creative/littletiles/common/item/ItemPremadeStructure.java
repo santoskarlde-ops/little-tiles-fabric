@@ -2,6 +2,9 @@ package team.creative.littletiles.common.item;
 
 import java.util.List;
 
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.core.component.PatchedDataComponentMap;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -32,13 +35,24 @@ import team.creative.littletiles.common.structure.type.premade.LittleStructurePr
 
 public class ItemPremadeStructure extends Item implements ILittlePlacer, IItemTooltip {
     
-    public static ItemStack of(ItemStack stack, String structure) {
+    private static CompoundTag createData(String structure) {
         CompoundTag nbt = new CompoundTag();
         CompoundTag structNbt = new CompoundTag();
         structNbt.putString("id", structure);
         nbt.put(LittleGroup.STRUCTURE_KEY, structNbt);
-        ILittleTool.setData(stack, nbt);
+        return nbt;
+    }
+    
+    public static ItemStack of(ItemStack stack, String structure) {
+        ILittleTool.setData(stack, createData(structure));
         return stack;
+    }
+    
+    /** For recipes: item components are not bound while they are decoded, so no item stack can be created there. */
+    public static ItemStackTemplate of(ItemStackTemplate template, String structure) {
+        PatchedDataComponentMap components = PatchedDataComponentMap.fromPatch(DataComponentMap.EMPTY, template.components());
+        components.set(LittleTilesRegistry.DATA.value(), CustomData.of(createData(structure)));
+        return new ItemStackTemplate(template.item(), template.count(), components.asPatch());
     }
     
     public static ItemStack of(String structure) {
@@ -53,11 +67,12 @@ public class ItemPremadeStructure extends Item implements ILittlePlacer, IItemTo
         return LittlePremadeRegistry.get(ILittleTool.getData(stack).getCompound(LittleGroup.STRUCTURE_KEY).orElse(new CompoundTag()).getString("id").orElse(""));
     }
     
-    public ItemPremadeStructure() {
-        super(new Item.Properties());
+    public ItemPremadeStructure(Item.Properties properties) {
+        super(properties);
     }
-    public String getDescriptionId(ItemStack stack) {
-        return "structure." + getPremadeId(stack);
+    @Override
+    public Component getName(ItemStack stack) {
+        return Component.translatable("structure." + getPremadeId(stack));
     }
     public void appendHoverText(ItemStack stack, TooltipContext context, net.minecraft.world.item.component.TooltipDisplay display, java.util.function.Consumer<Component> out, TooltipFlag flag) {
         List<Component> list = new java.util.ArrayList<>();
@@ -117,8 +132,8 @@ public class ItemPremadeStructure extends Item implements ILittlePlacer, IItemTo
         return "littletiles.tiles.tooltip";
     }
     public Object[] tooltipData(ItemStack stack) {
-        return new Object[] { LittleTilesClient.KEY_CONFIGURE.getTranslatedKeyMessage(), LittleTilesClient.arrowKeysTooltip(), LittleTilesClient.KEY_MIRROR
-                .getTranslatedKeyMessage() };
+        return new Object[] { LittleTilesClient.KEY_CONFIGURE.getTranslatedKeyMessage(), LittleTilesClient.KEY_BUILDING_MODE.getTranslatedKeyMessage(), LittleTilesClient
+                .arrowKeysTooltip(), LittleTilesClient.KEY_MIRROR.getTranslatedKeyMessage() };
     }
     public LittleTool tool(ItemStack stack) {
         return new LittleToolPlacer(stack);

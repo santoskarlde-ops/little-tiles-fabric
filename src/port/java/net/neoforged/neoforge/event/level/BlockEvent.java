@@ -13,7 +13,7 @@ public class BlockEvent extends Event {
     }
     
     /** Compile-compatibility shape of NeoForge's EntityPlaceEvent. Like the other stubs it is not dispatched by any loader. */
-    public static class EntityPlaceEvent extends BlockEvent {
+    public static class EntityPlaceEvent extends BlockEvent implements net.neoforged.bus.api.ICancellableEvent {
         private final BlockSnapshot blockSnapshot;
         private final BlockState placedAgainst;
         private final Entity entity;

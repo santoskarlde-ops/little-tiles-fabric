@@ -5,7 +5,7 @@ import net.minecraft.network.ProtocolInfo;
 
 public class ConnectionUtils {
     
-    public static ProtocolInfo<?> getProtocolInfo(Connection connection) {
+    public static ProtocolInfo<?> getProtocolInfo(Connection connection, net.minecraft.network.protocol.PacketFlow flow) {
         return connection.getInboundProtocol();
     }
     

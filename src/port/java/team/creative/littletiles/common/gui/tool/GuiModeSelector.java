@@ -39,7 +39,7 @@ public abstract class GuiModeSelector extends GuiConfigure {
         GuiParent place = new GuiParent(this, GuiFlow.STACK_Y);
         add(place);
         GuiComboBox<PlacementMode> box = new GuiComboBox<>(place, "mode", PlacementMode.map());
-        box.select(mode);
+        box.selectSilent(mode);
         place.add(box);
         place.add(new GuiLabel(place, "text"));
         GuiGridConfig gridBox = new GuiGridConfig(this, "grid", getPlayer(), grid, null);

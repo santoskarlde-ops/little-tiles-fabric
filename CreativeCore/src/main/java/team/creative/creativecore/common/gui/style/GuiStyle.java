@@ -61,6 +61,9 @@ public class GuiStyle {
         if (cached != null)
             return cached;
         
+        if (mc.getResourceManager() == null) // asked during client init, look it up again later
+            return REGISTRY.getDefault();
+        
         if (!LOADED.getBoolean(name)) {
             try {
                 try {

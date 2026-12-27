@@ -1,38 +1,28 @@
 package team.creative.littletiles.common.gui.tool.blueprint;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map.Entry;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
-import org.joml.Matrix4f;
-
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GameRenderer;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
 import team.creative.creativecore.common.gui.control.tree.GuiTree;
 import team.creative.creativecore.common.gui.control.tree.GuiTreeItem;
 import team.creative.creativecore.common.util.math.box.ABB;
-import team.creative.creativecore.common.util.math.box.BoxesVoxelShape;
 import team.creative.creativecore.common.util.math.vec.SmoothValue;
 import team.creative.creativecore.common.util.math.vec.Vec3d;
-import team.creative.littletiles.client.render.overlay.PreviewRenderer;
+import team.creative.creativecore.common.util.mc.ColorUtils;
+import team.creative.littletiles.client.gui.GuiAnimationPipRenderer;
 import team.creative.littletiles.common.grid.LittleGrid;
 import team.creative.littletiles.common.gui.AnimationPreview;
 import team.creative.littletiles.common.gui.control.animation.GuiAnimationViewerStorage;
@@ -99,14 +89,8 @@ public class GuiBlueprintAnimationStorage implements Iterable<Entry<GuiTreeItemS
                 overlappingBoxes.addBox(boxes.getGrid(), boxes.pos, box.copy());
     }
     
-    @Override
     @Environment(EnvType.CLIENT)
-    public Iterable<AnimationPreview> previewsToRender() {
-        return Collections.EMPTY_LIST;
-    }
-    
-    @Environment(EnvType.CLIENT)
-    protected void renderItem(GuiTreeItem item, PoseStack pose, Matrix4f projection, Minecraft mc) {
+    protected void renderItem(GuiTreeItem item, PoseStack pose, SubmitNodeCollector collector) {
         pose.pushPose();
         
         if ((!item.tree.hasCheckboxes() || item.isChecked()) && item instanceof GuiTreeItemStructure s) {
@@ -122,94 +106,44 @@ public class GuiBlueprintAnimationStorage implements Iterable<Entry<GuiTreeItemS
             if (offset != null)
                 pose.translate(offset.getPosX(), offset.getPosY(), offset.getPosZ());
             
-            renderPreview(pose, projection, preview, mc);
+            renderPreview(pose, collector, preview);
         }
         
         for (GuiTreeItem child : item.items())
-            renderItem(child, pose, projection, mc);
+            renderItem(child, pose, collector);
         
         pose.popPose();
     }
     
     @Override
     @Environment(EnvType.CLIENT)
-    public void renderAll(PoseStack pose, Matrix4f projection, Minecraft mc) {
-        
-        renderItem(tree.root(), pose, projection, mc);
-        
-        RenderSystem.depthMask(true);
-        RenderSystem.disableCull();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderColor(1, 1, 1, 1);
-        
-        RenderSystem.applyModelViewMatrix();
+    public void renderAll(PoseStack pose, SubmitNodeCollector collector) {
+        renderItem(tree.root(), pose, collector);
         
         GuiTreeItemStructure selected = (GuiTreeItemStructure) tree.selected();
-        
         if (highlightSelected && selected != null) {
-            LittleVecGrid offset = selected.getOverallOffest();
-            double x = 0;
-            double y = 0;
-            double z = 0;
-            if (offset != null) {
-                x = offset.getPosX();
-                y = offset.getPosY();
-                z = offset.getPosZ();
-            }
-            
             LittleGrid grid = selected.group.getGrid();
             List<ABB> boxes = new ArrayList<>();
             for (LittleBox box : selected.group.allBoxes())
                 boxes.add(box.getABB(grid));
             
-            Tesselator tesselator = Tesselator.getInstance();
-            BufferBuilder bufferbuilder = tesselator.begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
-            
-            RenderSystem.setShader(GameRenderer::getRendertypeLinesShader);
-            
-            RenderSystem.lineWidth(1.0F);
-            PreviewRenderer.renderShape(pose, bufferbuilder, BoxesVoxelShape.create(boxes), x, y, z, 1, 1, 1, 1);
-            BufferUploader.drawWithShader(bufferbuilder.buildOrThrow());
+            pose.pushPose();
+            LittleVecGrid offset = selected.getOverallOffest();
+            if (offset != null)
+                pose.translate(offset.getPosX(), offset.getPosY(), offset.getPosZ());
+            GuiAnimationPipRenderer.submitLines(pose, collector, boxes, 0.5F, ColorUtils.WHITE, false);
+            pose.popPose();
         }
         
         if (hasOverlap()) {
-            RenderSystem.setShader(GameRenderer::getRendertypeLinesShader);
-            Tesselator tesselator = Tesselator.getInstance();
-            BufferBuilder bufferBuilder = tesselator.begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
-            int colorAlpha = 102;
-            LittleBoxesNoOverlap overlap = overlappingBoxes;
-            LittleGrid grid = overlap.getGrid();
-            for (Entry<BlockPos, ArrayList<LittleBox>> entry : overlap.generateBlockWise().entrySet()) {
-                pose.pushPose();
-                pose.translate(entry.getKey().getX(), entry.getKey().getY(), entry.getKey().getZ());
+            LittleGrid grid = overlappingBoxes.getGrid();
+            List<ABB> boxes = new ArrayList<>();
+            for (Entry<BlockPos, ArrayList<LittleBox>> entry : overlappingBoxes.generateBlockWise().entrySet())
                 for (LittleBox box : entry.getValue())
-                    box.getRenderingBox(grid).renderLines(pose, bufferBuilder, colorAlpha);
-                pose.popPose();
-            }
-            
-            RenderSystem.disableDepthTest();
-            RenderSystem.lineWidth(4.0F);
-            BufferUploader.drawWithShader(bufferBuilder.buildOrThrow());
-            
-            bufferBuilder = tesselator.begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
-            for (Entry<BlockPos, ArrayList<LittleBox>> entry : overlap.generateBlockWise().entrySet()) {
-                pose.pushPose();
-                pose.translate(entry.getKey().getX(), entry.getKey().getY(), entry.getKey().getZ());
-                for (LittleBox box : entry.getValue())
-                    box.getRenderingBox(grid).renderLines(pose, bufferBuilder, colorAlpha);
-                pose.popPose();
-            }
-            
-            RenderSystem.lineWidth(2.0F);
-            RenderSystem.setShaderColor(1, 0, 0, 1);
-            BufferUploader.drawWithShader(bufferBuilder.buildOrThrow());
-            
-            RenderSystem.setShaderColor(1, 1, 1, 1);
-            
-            RenderSystem.disableDepthTest();
+                    boxes.add(box.getABB(grid, entry.getKey()));
+            GuiAnimationPipRenderer.submitLines(pose, collector, boxes, 2, ColorUtils.rgba(0, 0, 0, 102), true);
+            GuiAnimationPipRenderer.submitLines(pose, collector, boxes, 1, ColorUtils.RED, true);
         }
-        selected = null;
     }
     
     private void updateBox() {
@@ -256,22 +190,6 @@ public class GuiBlueprintAnimationStorage implements Iterable<Entry<GuiTreeItemS
     
     public boolean isReady(GuiTreeItemStructure structure) {
         return availablePreviews.containsKey(structure);
-    }
-    
-    @Environment(EnvType.CLIENT)
-    public void renderItemAndChildren(PoseStack pose, Matrix4f projection, Minecraft mc, GuiTreeItemStructure structure) {
-        int[][] pixels = GuiAnimationViewerStorage.makeLightBright();
-        renderItemAndChildrenInternal(pose, projection, mc, structure);
-        GuiAnimationViewerStorage.resetLight(pixels);
-    }
-    
-    @Environment(EnvType.CLIENT)
-    protected void renderItemAndChildrenInternal(PoseStack pose, Matrix4f projection, Minecraft mc, GuiTreeItemStructure structure) {
-        AnimationPreview preview = availablePreviews.get(structure);
-        if (preview != null)
-            renderPreview(pose, projection, preview, mc);
-        for (GuiTreeItem item : structure.items())
-            renderItemAndChildrenInternal(pose, projection, mc, (GuiTreeItemStructure) item);
     }
     
     public AnimationPreview get(GuiTreeItemStructure structure) {

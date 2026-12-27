@@ -15,7 +15,6 @@ import net.minecraft.core.HolderLookup.Provider;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
-import net.neoforged.api.distmarker.Dist;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import team.creative.creativecore.common.gui.GuiControl;
@@ -215,12 +214,8 @@ public class GuiTreeItemStructure extends GuiTreeItem implements AnimationContex
         blueprint.control = gui.create(this);
         blueprint.control.setExpandableY();
         blueprint.config.clear();
-        GuiScrollY scroll = new GuiScrollY(this, "config") {
-            public ControlFormatting getControlFormatting() {
-                return ControlFormatting.TRANSPARENT;
-            }
-            
-        }.setHover(true);
+        GuiScrollY scroll = new GuiScrollY(this, "config").setHover(true);
+        scroll.setFormatting(ControlFormatting.TRANSPARENT);
         scroll.add(blueprint.control);
         blueprint.config.add(scroll);
         blueprint.control.create(structure);

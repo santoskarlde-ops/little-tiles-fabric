@@ -273,6 +273,7 @@
     "block.littletiles.storage": "存储方块",
     "block.littletiles.signal_converter": "信号转换器",
     "key.categories.littletiles": "LittleTiles 设置",
+    "key.category.littletiles.main": "LittleTiles 设置",
     "key.little.mirror": "镜像预览",
     "key.little.mark": "编辑位置",
     "key.little.config.item": "工具设置",
@@ -487,5 +488,15 @@
     "building.mirror.configure": "设置",
     "building.mirror.end": "结束",
     "building.mirror.tooltip": "Mirror selection mode. 按 'ESC' 退出.",
-    "building.mirror.mode": "%s 绘制方盒\n在方盒的一边按 %s 启用镜像\n%s 选择或取消选择方盒 (通过方向键移动)\nSHIFT + %s 删除方盒\nSHIFT + 双击 %s 移除全部"
+    "building.mirror.mode": "%s 绘制方盒\n在方盒的一边按 %s 启用镜像\n%s 选择或取消选择方盒 (通过方向键移动)\nSHIFT + %s 删除方盒\nSHIFT + 双击 %s 移除全部",
+    "commands.open.notloaded": "该位置未加载",
+    "gui.no_structure": "没有结构",
+    "gui.selection.dialog.clear": "要清除选区吗？",
+    "gui.tiles": "个小方块",
+    "tile.bed.occupied": "这张床已被占用",
+    "item.littletiles.blockingredient": "方块材料",
+    "block.littletiles.missing": "缺失方块",
+    "gui.interpolationhermite": "hermite",
+    "gui.interpolationcubic": "贝塞尔",
+    "gui.interpolationlinear": "线性"
 }

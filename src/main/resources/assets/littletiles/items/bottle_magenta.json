@@ -1,0 +1,54 @@
+{
+    "model": {
+        "type": "minecraft:range_dispatch",
+        "property": "littletiles:filled",
+        "entries": [
+            {
+                "threshold": 0.0,
+                "model": {
+                    "type": "minecraft:model",
+                    "model": "littletiles:item/bottle_magenta0"
+                }
+            },
+            {
+                "threshold": 0.1667,
+                "model": {
+                    "type": "minecraft:model",
+                    "model": "littletiles:item/bottle_magenta1"
+                }
+            },
+            {
+                "threshold": 0.3333,
+                "model": {
+                    "type": "minecraft:model",
+                    "model": "littletiles:item/bottle_magenta2"
+                }
+            },
+            {
+                "threshold": 0.5,
+                "model": {
+                    "type": "minecraft:model",
+                    "model": "littletiles:item/bottle_magenta3"
+                }
+            },
+            {
+                "threshold": 0.6667,
+                "model": {
+                    "type": "minecraft:model",
+                    "model": "littletiles:item/bottle_magenta4"
+                }
+            },
+            {
+                "threshold": 0.8333,
+                "model": {
+                    "type": "minecraft:model",
+                    "model": "littletiles:item/bottle_magenta5"
+                }
+            }
+        ],
+        "fallback": {
+            "type": "minecraft:model",
+            "model": "littletiles:item/bottle_magenta0"
+        }
+    }
+}

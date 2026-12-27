@@ -1,7 +1,8 @@
 {
     "parent": "minecraft:block/block",
     "textures": {
-        "all": "minecraft:block/water_still"
+        "all": "minecraft:block/water_still",
+        "particle": "#all"
     },
     "elements": [
         {   "from": [ 0, 0, 0 ],

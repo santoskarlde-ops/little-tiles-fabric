@@ -7,7 +7,6 @@ import java.util.function.BooleanSupplier;
 
 import com.mojang.blaze3d.Blaze3D;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.client.Minecraft;
@@ -16,9 +15,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult.Type;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.common.NeoForge;
 import team.creative.creativecore.common.config.api.CreativeConfig;
 import team.creative.creativecore.client.gui.integration.ScreenEventListener;
 import team.creative.creativecore.common.util.mc.ColorUtils;
@@ -38,6 +34,7 @@ import team.creative.littletiles.common.math.box.LittleBox;
 import team.creative.littletiles.common.math.box.collection.LittleBoxes;
 import team.creative.littletiles.common.math.box.collection.LittleBoxesSimple;
 import team.creative.littletiles.common.placement.PlacementHelper;
+import team.creative.littletiles.fabric.client.ClientInputEvents;
 
 public class BuildingModeAreaRule extends BuildingModeFeature implements BuildingModeRule {
     
@@ -62,7 +59,7 @@ public class BuildingModeAreaRule extends BuildingModeFeature implements Buildin
     public BuildingModeAreaRule(boolean exclude) {
         this.exclude = exclude;
         this.color = new Color(exclude ? ColorUtils.RED : ColorUtils.GREEN);
-        NeoForge.EVENT_BUS.register(this);
+        ClientInputEvents.MOUSE_PRESS.register(this::mousePressed);
     }
     
     @Override
@@ -139,7 +136,7 @@ public class BuildingModeAreaRule extends BuildingModeFeature implements Buildin
         var level = renderer.level();
         
         var context = renderer.blockHitContext();
-        if (context.isSubLevel()) {
+        if (blockHit != null && context.isSubLevel()) {
             Vec3 newLocation = context.toRealWorld(blockHit.getLocation());
             BlockPos blockPos = BlockPos.containing(newLocation);
             if (blockHit.getType() == Type.MISS)
@@ -153,7 +150,8 @@ public class BuildingModeAreaRule extends BuildingModeFeature implements Buildin
                 positions.add(first);
             if (last != null)
                 positions.add(last);
-            renderer.renderPositions(pose, ILittleLevelContext.STANDARD, positions.getFirst().getPos(), cam, positions, x -> markedPosition == x);
+            if (!positions.isEmpty())
+                renderer.renderPositions(pose, ILittleLevelContext.STANDARD, positions.getFirst().getPos(), cam, positions, x -> markedPosition == x);
             if (first != null)
                 positions.removeLast();
             if (last != null)
@@ -166,31 +164,24 @@ public class BuildingModeAreaRule extends BuildingModeFeature implements Buildin
                 box.growToInclude(first.getRelative(boxes.pos, boxes.grid));
                 box.growToInclude(last.getRelative(boxes.pos, boxes.grid));
                 boxes.add(box);
-                var result = renderer.buildBoxes(pose, boxes, lines, true);
-                renderer.renderSeethroughLines(cam, lines, result.pos(), result.data(), color.toInt(), 1);
-                result.close();
+                var result = renderer.buildBoxes(boxes, lines);
+                renderer.renderSeethroughLines(cam, result.pos(), result.data(), color.toInt(), 1);
             }
         }
-        
-        RenderSystem.enableBlend();
         
         if (blockHit != null)
             last = new ShapePosition(player, level, PlacementHelper.getPosition(level, blockHit, positionGrid()), blockHit, false, inside());
         
         if (result == null && boxes != null && !boxes.isEmpty())
-            result = renderer.buildBoxes(pose, boxes, lines, true);
+            result = renderer.buildBoxes(boxes, lines);
         
         if (boxes != null && result != null)
-            renderer.renderSeethroughLines(cam, lines, result.pos(), result.data(), color.toInt(), 1);
-        RenderSystem.setShaderColor(1, 1, 1, 1);
+            renderer.renderSeethroughLines(cam, result.pos(), result.data(), color.toInt(), 1);
         return active; // Disable standard rendering during selection mode.
     }
     
     private void removeCache() {
-        if (result != null) {
-            result.close();
-            result = null;
-        }
+        result = null;
     }
     
     private void buildBoxes() {
@@ -212,15 +203,14 @@ public class BuildingModeAreaRule extends BuildingModeFeature implements Buildin
         }
     }
     
-    @SubscribeEvent
-    public void mouseClicked(InputEvent.MouseButton.Pre event) {
-        if (event.getAction() != InputConstants.PRESS || MC.player == null || MC.gui.screen() != null || !active)
-            return;
+    public boolean mousePressed(int button) {
+        if (MC.player == null || !active)
+            return false;
         
-        boolean doubleClick = lastMouseKey == event.getButton() && Blaze3D.getTime() - lastMouseClicked < ScreenEventListener.DOUBLE_CLICK_TIME;
-        lastMouseKey = event.getButton();
+        boolean doubleClick = lastMouseKey == button && Blaze3D.getTime() - lastMouseClicked < ScreenEventListener.DOUBLE_CLICK_TIME;
+        lastMouseKey = button;
         lastMouseClicked = Blaze3D.getTime();
-        if (event.getButton() == InputConstants.MOUSE_BUTTON_LEFT) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             if (LittleActionHandlerClient.isUsingSecondMode())
                 if (doubleClick)
                     reset();
@@ -236,7 +226,9 @@ public class BuildingModeAreaRule extends BuildingModeFeature implements Buildin
                 }
             else
                 markedPosition = LittleTilesClient.PREVIEW_RENDERER.renderer.select(ILittleLevelContext.STANDARD, positions);
-        } else if (event.getButton() == InputConstants.MOUSE_BUTTON_RIGHT) {
+        } else if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
+            if (last == null)
+                return true;
             if (first == null)
                 first = last.copy();
             else {
@@ -246,8 +238,8 @@ public class BuildingModeAreaRule extends BuildingModeFeature implements Buildin
             }
         }
         
-        event.setCanceled(true);
         buildBoxes();
+        return true;
     }
     
     @Override

@@ -2,51 +2,73 @@ package team.creative.littletiles.client.render.block;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
+import net.fabricmc.fabric.api.client.rendering.v1.BlockColorRegistry;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
-import net.neoforged.neoforge.client.ChunkRenderTypeSet;
-import net.neoforged.neoforge.client.model.data.ModelData;
-import team.creative.littletiles.api.common.block.ILittleMCBlock;
+import net.minecraft.client.color.block.BlockTintSource;
+import net.minecraft.client.renderer.BiomeColors;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import team.creative.creativecore.common.util.mc.ColorUtils;
+import team.creative.littletiles.LittleTilesRegistry;
 import team.creative.littletiles.api.common.block.LittleBlock;
+import team.creative.littletiles.client.render.tile.LittleMesh;
 
+@Environment(EnvType.CLIENT)
 public class LittleBlockClientRegistry {
-    
-    private static final ChunkRenderTypeSet SOLID = ChunkRenderTypeSet.of(ChunkSectionLayer.SOLID);
-    private static final Map<LittleBlock, ChunkRenderTypeSet> CACHED_LAYERS = Collections.synchronizedMap(new HashMap<>());
     
     private static final Map<LittleBlock, Boolean> GUI_TRANSLUCENT = Collections.synchronizedMap(new HashMap<>());
     
-    public static synchronized boolean canRenderInLayer(LittleBlock block, ChunkSectionLayer layer) {
-        ChunkRenderTypeSet layers = CACHED_LAYERS.get(block);
-        if (layers == null) {
-            if (block.shouldUseStateForRenderType())
-                CACHED_LAYERS.put(block, Minecraft.getInstance().getBlockRenderer().getBlockModel(block.getState()).getRenderTypes(block.getState(), ILittleMCBlock.RANDOM,
-                    ModelData.EMPTY));
-            else
-                CACHED_LAYERS.put(block, SOLID);
-            layers = CACHED_LAYERS.get(block);
+    private static final BlockTintSource WATER_TINT = new BlockTintSource() {
+        
+        @Override
+        public int color(BlockState state) {
+            return LittleMesh.DEFAULT_WATER_COLOR;
         }
-        if (layers == null)
-            throw new IllegalArgumentException();
-        return layers.contains(layer);
+        
+        @Override
+        public int colorInWorld(BlockState state, BlockAndTintGetter level, BlockPos pos) {
+            return ColorUtils.setAlpha(BiomeColors.getAverageWaterColor(level, pos), 255);
+        }
+    };
+    
+    /** Models, renderers and colors of all blocks. Has to be called once when the client starts. */
+    public static void register() {
+        ModelLoadingPlugin.register(context -> {
+            clearCache();
+            LittleTilesBlockModel model = new LittleTilesBlockModel();
+            for (Block block : List.of(LittleTilesRegistry.BLOCK_TILES.value(), LittleTilesRegistry.BLOCK_TILES_TICKING.value(), LittleTilesRegistry.BLOCK_TILES_RENDERED.value(),
+                LittleTilesRegistry.BLOCK_TILES_TICKING_RENDERED.value()))
+                context.registerBlockStateResolver(block, x -> block.getStateDefinition().getPossibleStates().forEach(state -> x.setModel(state, model)));
+        });
+        BlockEntityRenderers.register(LittleTilesRegistry.BE_TILES_TYPE_RENDERED.value(), x -> new BETilesRenderer());
+        BlockColorRegistry.register(List.of(WATER_TINT), LittleTilesRegistry.WATER.value(), LittleTilesRegistry.FLOWING_WATER.value());
     }
     
-    public static synchronized boolean isTranslucentInGui(LittleBlock block) {
-        Boolean translucent = GUI_TRANSLUCENT.get(block);
-        if (translucent == null) {
-            if (block.shouldUseStateForRenderType()) {
-                var layers = Minecraft.getInstance().getBlockRenderer().getBlockModel(block.getState()).getRenderTypes(block.getStack(), false);
-                GUI_TRANSLUCENT.put(block, translucent = layers.contains(ChunkSectionLayer.TRANSLUCENT));
-            } else
-                GUI_TRANSLUCENT.put(block, translucent = true);
-        }
-        return translucent;
+    /** @return whether the texture itself is translucent */
+    public static boolean isTranslucent(BlockState state) {
+        var models = Minecraft.getInstance().getModelManager();
+        if (state.getBlock() instanceof LiquidBlock)
+            return models.getFluidStateModelSet().get(state.getFluidState()).layer().translucent();
+        return models.getBlockStateModelSet().get(state).hasMaterialFlag(BakedQuad.FLAG_TRANSLUCENT);
     }
     
-    public static synchronized void clearCache() {
-        CACHED_LAYERS.clear();
+    public static boolean isTranslucentInGui(LittleBlock block) {
+        return GUI_TRANSLUCENT.computeIfAbsent(block, x -> !x.shouldUseStateForRenderType() || isTranslucent(x.getState()));
+    }
+    
+    public static void clearCache() {
+        GUI_TRANSLUCENT.clear();
     }
     
 }

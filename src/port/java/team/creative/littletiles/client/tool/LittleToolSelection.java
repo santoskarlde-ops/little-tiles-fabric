@@ -1,16 +1,11 @@
 package team.creative.littletiles.client.tool;
 
-import org.joml.Matrix4fStack;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.client.KeyMapping;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
@@ -21,7 +16,7 @@ import team.creative.littletiles.client.render.LineNormals;
 import team.creative.creativecore.common.util.mc.ColorUtils;
 import team.creative.littletiles.LittleTiles;
 import team.creative.littletiles.api.common.tool.ILittleSelector;
-import team.creative.littletiles.client.render.mc.MeshDataExtender;
+import team.creative.littletiles.client.render.overlay.PreviewMesh;
 import team.creative.littletiles.client.render.overlay.PreviewRenderer;
 import team.creative.littletiles.common.action.source.LittleActionSource;
 import team.creative.littletiles.common.item.component.SelectionComponent;
@@ -33,8 +28,6 @@ public class LittleToolSelection extends LittleTool {
     private final ILittleSelector selector;
     private SelectionComponent cachedSelection;
     private SelectionRenderQueue renderQueue;
-    private SelectionRenderResult lineCache;
-    private SelectionRenderResult boxCache;
     
     public LittleToolSelection(ItemStack stack) {
         super(stack);
@@ -53,8 +46,6 @@ public class LittleToolSelection extends LittleTool {
         SelectionRenderQueue queue = new SelectionRenderQueue(renderer);
         cachedSelection.mode.buildRender(renderer.level(), stack, selector.getSelection(stack), queue);
         renderQueue = queue;
-        lineCache = queue.build(true);
-        boxCache = queue.build(false);
     }
     
     @Override
@@ -103,10 +94,6 @@ public class LittleToolSelection extends LittleTool {
         cachedSelection.mode.tick((LittleActionSource) renderer.player(), renderer.level(), stack, cachedSelection, this);
     }
     
-    public SelectionRenderResult getRenderResult(boolean lines) {
-        return lines ? lineCache : boxCache;
-    }
-    
     @Override
     protected void renderInternal(PreviewRenderer renderer, PoseStack pose, Vec3 cam, boolean lines) {
         if (!selector.hasSelection(stack))
@@ -118,53 +105,33 @@ public class LittleToolSelection extends LittleTool {
         if (cachedSelection == null)
             return;
         
-        var result = getRenderResult(lines);
-        if (result == null || result.data == null)
+        var mesh = renderQueue.mesh(lines);
+        if (mesh.isEmpty())
             return;
         
-        var matrix = RenderSystem.getModelViewStack();
-        matrix.pushMatrix();
+        pose.pushPose();
+        renderQueue.transform(pose, cam, renderer.partialTickTime());
         if (lines)
-            renderer.setupPreviewRendererLines(1, 1, 1, 0.4F, (float) LittleTiles.CONFIG.rendering.previewLineThickness);
+            renderer.renderLines(pose, mesh, ARGB.white(0.4F), (float) LittleTiles.CONFIG.rendering.previewLineThickness, false);
         else
-            renderer.setupPreviewRenderer(lines);
+            renderer.renderPreview(pose, mesh, false);
         
-        renderQueue.transform(matrix, cam, renderer.partialTickTime());
-        RenderSystem.applyModelViewMatrix();
-        BufferUploader.drawWithShader(result.data);
-        matrix.popMatrix();
-        RenderSystem.applyModelViewMatrix();
-        
-        if (cachedSelection.mode.hasRenderTick(stack, cachedSelection)) {
-            pose.pushPose();
-            renderQueue.transform(pose, cam, renderer.partialTickTime());
+        if (cachedSelection.mode.hasRenderTick(stack, cachedSelection))
             cachedSelection.mode.renderTick(renderer, (LittleActionSource) renderer.player(), renderer.level(), stack, cachedSelection, pose, lines);
-            pose.popPose();
-        }
-        
-        RenderSystem.setShaderColor(1, 1, 1, 1);
+        pose.popPose();
     }
     
     @Override
     public void remove() {
         super.remove();
-        if (lineCache != null)
-            lineCache.close();
-        lineCache = null;
-        if (boxCache != null)
-            boxCache.close();
-        boxCache = null;
-        
         cachedSelection = null;
         renderQueue = null;
     }
     
     public class SelectionRenderQueue {
         
-        private ByteBufferBuilder lineBuffer;
-        private BufferBuilder lineBuilder;
-        private ByteBufferBuilder boxBuffer;
-        private BufferBuilder boxBuilder;
+        private final PreviewMesh lines = new PreviewMesh();
+        private final PreviewMesh boxes = new PreviewMesh();
         
         private BlockPos origin;
         private ILittleLevelContext context;
@@ -188,20 +155,8 @@ public class LittleToolSelection extends LittleTool {
             this.context = context;
         }
         
-        public BufferBuilder getBuilder(boolean line) {
-            if (line) {
-                if (lineBuffer == null) {
-                    lineBuffer = renderer.createBuffer();
-                    lineBuilder = renderer.createBuilder(lineBuffer, line);
-                }
-                return lineBuilder;
-            }
-            
-            if (boxBuffer == null) {
-                boxBuffer = renderer.createBuffer();
-                boxBuilder = renderer.createBuilder(boxBuffer, line);
-            }
-            return boxBuilder;
+        public PreviewMesh mesh(boolean line) {
+            return line ? lines : boxes;
         }
         
         public void addBox(ABB box, boolean line) {
@@ -215,63 +170,28 @@ public class LittleToolSelection extends LittleTool {
         public void addBox(ABB box, boolean line, int color, int alpha) {
             checkOrigin();
             box.move(-origin.getX(), -origin.getY(), -origin.getZ());
-            var b = box.toRenderBox();
-            b.color = color;
-            renderer.buildBox(PreviewRenderer.EMPTY, b, getBuilder(line), alpha, line);
+            renderer.buildBox(box, color, mesh(line), alpha, line);
         }
         
         public void addLine(Vec3 start, Vec3 end, int color) {
             checkOrigin();
-            start.subtract(origin.getX(), origin.getY(), origin.getZ());
-            end.subtract(origin.getX(), origin.getY(), origin.getZ());
+            start = start.subtract(origin.getX(), origin.getY(), origin.getZ());
+            end = end.subtract(origin.getX(), origin.getY(), origin.getZ());
             int red = ColorUtils.red(color);
             int green = ColorUtils.green(color);
             int blue = ColorUtils.blue(color);
             int alpha = ColorUtils.alpha(color);
             Vec3f normal = new Vec3f();
-            var builder = getBuilder(true);
             LineNormals.set(normal, (float) start.x, (float) start.y, (float) start.z, (float) end.x, (float) end.y, (float) end.z);
-            builder.addVertex(PreviewRenderer.EMPTY.last().pose(), (float) start.x, (float) start.y, (float) start.z).setColor(red, green, blue, alpha).setNormal(
+            lines.addVertex(PreviewRenderer.EMPTY.last().pose(), (float) start.x, (float) start.y, (float) start.z).setColor(red, green, blue, alpha).setNormal(
                 PreviewRenderer.EMPTY.last(), normal.x, normal.y, normal.z);
-            builder.addVertex(PreviewRenderer.EMPTY.last().pose(), (float) end.x, (float) end.y, (float) end.z).setColor(red, green, blue, alpha).setNormal(PreviewRenderer.EMPTY
+            lines.addVertex(PreviewRenderer.EMPTY.last().pose(), (float) end.x, (float) end.y, (float) end.z).setColor(red, green, blue, alpha).setNormal(PreviewRenderer.EMPTY
                     .last(), normal.x, normal.y, normal.z);
-        }
-        
-        public SelectionRenderResult build(boolean lines) {
-            if (lines) {
-                if (lineBuffer == null)
-                    return null;
-                var data = lineBuilder.build();
-                ((MeshDataExtender) data).keepAlive(true);
-                return new SelectionRenderResult(lineBuffer, data);
-            }
-            if (boxBuffer == null)
-                return null;
-            var data = boxBuilder.build();
-            ((MeshDataExtender) data).keepAlive(true);
-            return new SelectionRenderResult(boxBuffer, data);
-        }
-        
-        public void transform(Matrix4fStack matrix, Vec3 cam, float partialTicks) {
-            if (context != null)
-                context.transformMatrix(matrix, origin.getX(), origin.getY(), origin.getZ(), cam, partialTicks);
         }
         
         public void transform(PoseStack pose, Vec3 cam, float partialTicks) {
             if (context != null)
                 context.transformPose(pose, origin.getX(), origin.getY(), origin.getZ(), cam, partialTicks);
-        }
-    }
-    
-    public static record SelectionRenderResult(ByteBufferBuilder buffer, MeshData data) {
-        
-        public void close() {
-            if (data instanceof MeshDataExtender m) {
-                m.keepAlive(false);
-                data.close();
-            }
-            if (buffer != null)
-                buffer.close();
         }
     }
     

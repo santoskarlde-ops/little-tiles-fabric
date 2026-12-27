@@ -38,15 +38,12 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.chunk.PalettedContainerFactory;
 import net.minecraft.world.level.chunk.UpgradeData;
-import net.minecraft.world.level.chunk.status.ChunkType;
 import net.minecraft.world.level.chunk.storage.SerializableChunkData;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.ticks.LevelChunkTicks;
 import net.minecraft.world.ticks.SavedTick;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.level.ChunkDataEvent;
 import team.creative.littletiles.server.level.little.LittleServerLevel;
 
 public class LittleChunkSerializer {
@@ -132,7 +129,6 @@ public class LittleChunkSerializer {
         for (int j = 0; j < blockEntities.size(); ++j)
             chunk.setBlockEntityNbt(blockEntities.getCompound(j).orElse(new CompoundTag()));
         
-        NeoForge.EVENT_BUS.post(new ChunkDataEvent.Load(chunk, nbt, ChunkType.LEVELCHUNK));
         return chunk;
     }
     
@@ -199,7 +195,6 @@ public class LittleChunkSerializer {
                 heightmaps.put(entry.getKey().getSerializationKey(), new LongArrayTag(entry.getValue().getRawData()));
         nbt.put("Heightmaps", heightmaps);
         
-        NeoForge.EVENT_BUS.post(new ChunkDataEvent.Save(chunk, level, nbt));
         return nbt;
     }
     

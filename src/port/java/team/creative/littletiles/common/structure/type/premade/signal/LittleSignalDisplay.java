@@ -1,28 +1,17 @@
 package team.creative.littletiles.common.structure.type.premade.signal;
 
-import java.nio.ByteBuffer;
+import java.util.List;
 
-import org.lwjgl.opengl.GL11;
-
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.api.distmarker.Dist;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
 import team.creative.creativecore.common.util.math.base.Axis;
 import team.creative.creativecore.common.util.math.base.Facing;
 import team.creative.creativecore.common.util.math.box.AlignedBox;
@@ -30,7 +19,6 @@ import team.creative.creativecore.common.util.math.box.BoxCorner;
 import team.creative.creativecore.common.util.math.box.BoxFace;
 import team.creative.creativecore.common.util.math.vec.Vec3f;
 import team.creative.creativecore.common.util.mc.ColorUtils;
-import team.creative.creativecore.common.util.type.map.ChunkLayerMapList;
 import team.creative.littletiles.LittleTilesRegistry;
 import team.creative.littletiles.client.render.tile.LittleRenderBox;
 import team.creative.littletiles.common.block.little.tile.parent.IStructureParentCollection;
@@ -60,8 +48,6 @@ public class LittleSignalDisplay extends LittleStructurePremade {
     
     public int color = ColorUtils.WHITE;
     
-    private int textureId = -1;
-    
     public LittleSignalDisplay(LittlePremadeType type, IStructureParentCollection mainBlock) {
         super(type, mainBlock);
     }
@@ -83,65 +69,15 @@ public class LittleSignalDisplay extends LittleStructurePremade {
     }
     
     @Override
-    public void receiveInternalOutputChange(InternalSignalOutput output) {
-        if (output.component.is("pixels") && isClient())
-            updateTexture();
-    }
-    
     @Environment(EnvType.CLIENT)
-    public void updateTexture() {
-        if (textureId == -1)
-            textureId = GlStateManager._genTexture();
+    public void renderTick(PoseStack pose, SubmitNodeCollector collector, BlockPos pos, int light, float partialTickTime) {
+        super.renderTick(pose, collector, pos, light, partialTickTime);
         
-        GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, GL11.GL_ZERO);
-        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, GL11.GL_ZERO);
-        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, GL11.GL_ZERO);
-        GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, GL11.GL_ONE);
-        
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, textureId);
-        int bandwidth = getOutput(0).getBandwidth();
-        SignalState state = getOutput(0).getState();
-        ByteBuffer buffer = ByteBuffer.allocateDirect(bandwidth * 4);
-        byte r = (byte) ColorUtils.red(color);
-        byte g = (byte) ColorUtils.green(color);
-        byte b = (byte) ColorUtils.blue(color);
-        byte a = (byte) ColorUtils.alpha(color);
-        for (int i = 0; i < bandwidth; i++) {
-            if (state.is(i)) {
-                buffer.put(r);
-                buffer.put(g);
-                buffer.put(b);
-                buffer.put(a);
-            } else {
-                buffer.put((byte) 0);
-                buffer.put((byte) 0);
-                buffer.put((byte) 0);
-                buffer.put(a);
-            }
-        }
-        buffer.rewind();
-        
-        int size = (int) Math.sqrt(bandwidth);
-        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, size, size, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buffer);
-    }
-    
-    @Override
-    @Environment(EnvType.CLIENT)
-    public void renderTick(PoseStack pose, MultiBufferSource buffer, BlockPos pos, float partialTickTime) {
-        super.renderTick(pose, buffer, pos, partialTickTime);
-        if (textureId == -1)
-            updateTexture();
-        
-        RenderSystem.enableDepthTest();
-        RenderSystem.enableBlend();
-        RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-        RenderSystem.bindTexture(textureId);
-        RenderSystem.setShaderTexture(0, textureId);
-        
-        RenderSystem.texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-        RenderSystem.texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-        
-        pose.pushPose();
+        InternalSignalOutput output = getOutput(0);
+        SignalState state = output.getState();
+        int size = (int) Math.sqrt(output.getBandwidth());
+        int on = color;
+        int off = color & 0xFF000000;
         
         AlignedBox box = frame.getBox().getBox(frame.getGrid());
         BoxFace face = BoxFace.get(facing);
@@ -151,19 +87,30 @@ public class LittleSignalDisplay extends LittleStructurePremade {
             box.setMin(facing.axis, box.getMax(facing.axis) - 0.005F);
         Axis uAxis = face.getTexUAxis();
         Axis vAxis = face.getTexVAxis();
+        boolean flipU = topRight.get(uAxis) > 0;
+        boolean flipV = topRight.get(vAxis) > 0;
+        float uMin = box.getMin(uAxis);
+        float uSize = (box.getMax(uAxis) - uMin) / size;
+        float vMin = box.getMin(vAxis);
+        float vSize = (box.getMax(vAxis) - vMin) / size;
+        float depth = facing.positive ? box.getMax(facing.axis) : box.getMin(facing.axis);
         
-        RenderSystem.setShader(GameRenderer::getPositionTexShader);
-        Tesselator tessellator = Tesselator.getInstance();
-        BufferBuilder builder = tessellator.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-        for (BoxCorner corner : face.corners)
-            builder.addVertex(pose.last().pose(), box.get(corner.x), box.get(corner.y), box.get(corner.z)).setUv(corner.isFacingPositive(uAxis) != (topRight.get(
-                uAxis) > 0) ? 1 : 0, corner.isFacingPositive(vAxis) != (topRight.get(vAxis) > 0) ? 1 : 0);
-        BufferUploader.drawWithShader(builder.buildOrThrow());
-        
-        pose.popPose();
-        
-        RenderSystem.disableCull();
-        RenderSystem.disableBlend();
+        // Screens glow, one untextured quad per pixel (at most 4x4)
+        collector.submitCustomGeometry(pose, RenderTypes.debugQuads(), (last, consumer) -> {
+            Vec3f vec = new Vec3f();
+            vec.set(facing.axis, depth);
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++) {
+                    int pixel = state.is(y * size + x) ? on : off;
+                    int u = flipU ? size - 1 - x : x;
+                    int v = flipV ? size - 1 - y : y;
+                    for (BoxCorner corner : face.corners) {
+                        vec.set(uAxis, uMin + (corner.isFacingPositive(uAxis) ? u + 1 : u) * uSize);
+                        vec.set(vAxis, vMin + (corner.isFacingPositive(vAxis) ? v + 1 : v) * vSize);
+                        consumer.addVertex(last, vec.x, vec.y, vec.z).setColor(pixel);
+                    }
+                }
+        });
     }
     
     @Override
@@ -184,8 +131,6 @@ public class LittleSignalDisplay extends LittleStructurePremade {
     @Override
     public void paint(int color) {
         this.color = color;
-        if (isClient())
-            updateTexture();
     }
     
     @Override
@@ -201,20 +146,12 @@ public class LittleSignalDisplay extends LittleStructurePremade {
     }
     
     @Override
-    public void unload() {
-        super.unload();
-        if (isClient() && textureId != -1)
-            GlStateManager._deleteTexture(textureId);
-    }
-    
-    @Override
     @Environment(EnvType.CLIENT)
-    public void getRenderingBoxes(BlockPos pos, ChunkLayerMapList<LittleRenderBox> cubes) {
+    public void getRenderingBoxes(BlockPos pos, List<LittleRenderBox> cubes) {
         if (ColorUtils.isInvisible(color))
             return;
         
         int color = this.color == ColorUtils.WHITE ? LittleSignalCableBase.DEFAULT_CABLE_COLOR : this.color;
-        ChunkSectionLayer layer = ColorUtils.isTransparent(color) ? ChunkSectionLayer.TRANSLUCENT : ChunkSectionLayer.SOLID;
         
         try {
             SurroundingBox box = getSurroundingBox();
@@ -227,7 +164,7 @@ public class LittleSignalDisplay extends LittleStructurePremade {
             
             LittleRenderBox block = new LittleRenderBox(box.getGrid(), overallBox, LittleTilesRegistry.CLEAN.value().defaultBlockState()).setColor(color);
             block.allowOverlap = true;
-            cubes.add(layer, block);
+            cubes.add(block);
         } catch (CorruptedConnectionException | NotYetConnectedException e) {}
     }
     

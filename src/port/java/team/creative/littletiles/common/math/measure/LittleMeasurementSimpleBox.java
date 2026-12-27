@@ -2,7 +2,7 @@ package team.creative.littletiles.common.math.measure;
 
 import java.util.List;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.nbt.CompoundTag;
@@ -56,7 +56,7 @@ public class LittleMeasurementSimpleBox extends LittleMeasurement {
     }
     
     @Override
-    public void build(PreviewRenderer renderer, PoseStack pose, BufferBuilder builder) {
+    public void build(PreviewRenderer renderer, PoseStack pose, VertexConsumer builder) {
         var renderBox = box.getRenderingBox();
         renderBox.color = color;
         renderer.buildBox(pose, renderBox, builder, 255, true);

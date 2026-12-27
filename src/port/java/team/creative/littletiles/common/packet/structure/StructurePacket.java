@@ -27,6 +27,8 @@ public abstract class StructurePacket extends CreativePacket {
     public void execute(Player player) {
         try {
             execute(player, location.find(player.level()));
+        } catch (LittleActionException.BlockEntityNotFoundException e) {
+            // Sent right after placing, so it can arrive before the block itself; the block entity data carries the same state
         } catch (LittleActionException e) {
             e.printStackTrace();
         }

@@ -1,0 +1,9 @@
+{
+    "replace": false,
+    "values": [
+        "littletiles:tiles",
+        "littletiles:tiles_ticking",
+        "littletiles:tiles_rendered",
+        "littletiles:tiles_ticking_rendered"
+    ]
+}

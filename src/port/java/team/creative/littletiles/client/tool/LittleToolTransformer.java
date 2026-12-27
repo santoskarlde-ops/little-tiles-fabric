@@ -1,21 +1,17 @@
 package team.creative.littletiles.client.tool;
 
-import net.minecraft.client.Minecraft;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import javax.annotation.Nullable;
 
-import org.spongepowered.include.com.google.common.base.Objects;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.client.KeyMapping;
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -30,6 +26,7 @@ import team.creative.littletiles.LittleTiles;
 import team.creative.littletiles.api.common.tool.ILittleTransformer;
 import team.creative.littletiles.client.LittleTilesClient;
 import team.creative.littletiles.client.action.LittleActionHandlerClient;
+import team.creative.littletiles.client.render.overlay.PreviewMesh;
 import team.creative.littletiles.client.render.overlay.PreviewRenderer;
 import team.creative.littletiles.client.tool.shaper.ShapePosition;
 import team.creative.littletiles.common.action.LittleAction;
@@ -80,7 +77,7 @@ public class LittleToolTransformer extends LittleTool {
             placeLevel = renderer.blockHitLevel();
         } else {
             var newContext = renderer.blockHitContext();
-            if (!Objects.equal(context, newContext)) {
+            if (!Objects.equals(context, newContext)) {
                 // Transform block position to existing context
                 Vec3 newLocation = context.toFakeWorld(newContext.toRealWorld(blockHit.getLocation()));
                 BlockPos blockPos = BlockPos.containing(newLocation);
@@ -161,48 +158,27 @@ public class LittleToolTransformer extends LittleTool {
         if ((transformer.previewMode(renderer.player(), stack) == PreviewMode.LINES) != lines)
             return;
         
-        MeshData mesh;
-        BlockPos pos;
-        var builder = renderer.createTesselatorBuilder(lines);
-        if (box != null) {
-            pose.pushPose();
-            pos = box.pos;
-            context.transformPose(pose, pos.getX(), pos.getY(), pos.getZ(), cam, renderer.partialTickTime());
+        LittleBoxAbsolute preview = box;
+        if (preview == null) {
+            if (last == null)
+                return;
+            preview = getSelectionBox();
+        }
+        
+        pose.pushPose();
+        BlockPos pos = preview.pos;
+        context.transformPose(pose, pos.getX(), pos.getY(), pos.getZ(), cam, renderer.partialTickTime());
+        if (box != null)
             for (int i = 0; i < corners.length; i++) {
                 var bb = corners[i].getBB();
                 bb.move(-pos.getX(), -pos.getY(), -pos.getZ());
                 renderer.renderLineBox(pose, bb, marked == i);
             }
-            pose.popPose();
-            
-            renderer.buildBox(pose, box.getRenderingBoxWithoutOffset(), builder, 255, lines);
-            mesh = builder.build();
-            
-        } else {
-            if (last == null)
-                return;
-            
-            LittleBoxAbsolute selectionBox = getSelectionBox();
-            renderer.buildBox(pose, selectionBox.getRenderingBoxWithoutOffset(), builder, 255, lines);
-            pos = selectionBox.pos;
-            mesh = builder.build();
-        }
         
-        if (mesh != null) {
-            var matrix = RenderSystem.getModelViewStack();
-            matrix.pushMatrix();
-            context.transformMatrix(matrix, pos.getX(), pos.getY(), pos.getZ(), cam, renderer.partialTickTime());
-            
-            RenderSystem.applyModelViewMatrix();
-            renderer.setupPreviewRenderer(lines);
-            
-            BufferUploader.drawWithShader(mesh);
-            matrix.popMatrix();
-        }
-        
-        RenderSystem.setShaderColor(1, 1, 1, 1);
-        
-        RenderSystem.applyModelViewMatrix();
+        PreviewMesh mesh = new PreviewMesh();
+        renderer.buildBox(PreviewRenderer.EMPTY, preview.getRenderingBoxWithoutOffset(), mesh, 255, lines);
+        renderer.renderPreview(pose, mesh, lines);
+        pose.popPose();
     }
     
     @Override
@@ -228,6 +204,9 @@ public class LittleToolTransformer extends LittleTool {
             Arrays.fill(corners, null);
             return true;
         }
+        
+        if (last == null)
+            return false;
         
         if (box == null) {
             if (first == null) {

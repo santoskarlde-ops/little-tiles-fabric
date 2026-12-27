@@ -26,7 +26,8 @@ public class GuiTabs extends GuiParent {
         setAlign(Align.STRETCH);
         setVAlign(VAlign.STRETCH);
         add(bar = new GuiTabBar(this, "bar"));
-        dist().init(tabs, bar);
+        if (dist() != null)
+            dist().init(tabs, bar);
     }
     
     @Override

@@ -11,11 +11,6 @@ import java.util.concurrent.TimeoutException;
 import javax.annotation.Nullable;
 
 import com.google.common.base.Objects;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.util.Util;
@@ -37,7 +32,7 @@ import team.creative.littletiles.LittleTilesRegistry;
 import team.creative.littletiles.api.common.tool.ILittlePlacer;
 import team.creative.littletiles.client.LittleTilesClient;
 import team.creative.littletiles.client.action.LittleActionHandlerClient;
-import team.creative.littletiles.client.render.mc.MeshDataExtender;
+import team.creative.littletiles.client.render.overlay.PreviewMesh;
 import team.creative.littletiles.client.render.overlay.PreviewRenderer;
 import team.creative.littletiles.common.action.LittleAction;
 import team.creative.littletiles.common.action.LittleActionPlace;
@@ -136,35 +131,26 @@ public class LittleToolPlacer extends LittleTool {
         var stackData = stack.get(LittleTilesRegistry.DATA.value());
         builtHash = stackData != null ? stackData.hashCode() : 0;
         
+        boolean lines = builtLines;
         worker = CompletableFuture.supplyAsync(() -> {
-            var buffer = renderer.createBuffer();
             LittleGroup group = placer.get(stack, false);
             group.transform(matrix, group.getGrid().rotationCenter);
             
-            BufferBuilder builder = renderer.createBuilder(buffer, builtLines);
-            
-            int colorAlpha = 255;
-            
-            for (RenderBox box : group.getPlaceBoxes(LittleVec.ZERO))
-                renderer.buildBox(PreviewRenderer.EMPTY, box, builder, colorAlpha, builtLines);
-            
-            var data = builder.build();
-            ((MeshDataExtender) data).keepAlive(true);
-            return new LittleGroupResult(group, buffer, data);
+            return new LittleGroupResult(group, buildMesh(renderer, group, lines));
         }, Util.backgroundExecutor());
         
     }
     
+    private static PreviewMesh buildMesh(PreviewRenderer renderer, LittleGroup group, boolean lines) {
+        PreviewMesh mesh = new PreviewMesh();
+        for (RenderBox box : group.getPlaceBoxes(LittleVec.ZERO))
+            renderer.buildBox(PreviewRenderer.EMPTY, box, mesh, 255, lines);
+        return mesh;
+    }
+    
     protected void removeCache() {
         built = false;
-        if (worker != null)
-            worker.whenComplete((x, y) -> {
-                if (x != null)
-                    x.close();
-            }); // Make sure the buffers are closed either way
         worker = null;
-        if (builtResult != null)
-            builtResult.close();
         builtLowGroup = null;
         builtResult = null;
         builtMode = null;
@@ -273,10 +259,6 @@ public class LittleToolPlacer extends LittleTool {
         if (worker != null) {
             try {
                 var temp = worker.get(10, TimeUnit.MILLISECONDS);
-                if (builtResult != null && builtResult.data instanceof MeshDataExtender m) {
-                    m.keepAlive(false);
-                    builtResult.data.close();
-                }
                 if (builtInternalOffset == null)
                     builtInternalOffset = new LittleVecGrid(temp.group.getMinVec(), temp.group.getGrid());
                 if (builtSize == null)
@@ -304,17 +286,13 @@ public class LittleToolPlacer extends LittleTool {
         
     }
     
-    public MeshData getMeshData(PreviewRenderer renderer, boolean lines) {
+    private PreviewMesh getMesh(PreviewRenderer renderer, boolean lines) {
         if (checkForWorker())
-            return builtResult.data;
+            return builtResult.mesh;
         
         if (!checkForGroupLow())
             return null;
-        
-        var builder = renderer.createTesselatorBuilder(lines);
-        for (RenderBox box : builtLowGroup.getPlaceBoxes(LittleVec.ZERO))
-            renderer.buildBox(PreviewRenderer.EMPTY, box, builder, 255, lines);
-        return builder.build();
+        return buildMesh(renderer, builtLowGroup, lines);
     }
     
     @Override
@@ -322,8 +300,8 @@ public class LittleToolPlacer extends LittleTool {
         if (this.builtLines != lines)
             return;
         
-        var mesh = getMeshData(renderer, lines);
-        if (mesh == null || placedPosition == null)
+        var mesh = getMesh(renderer, lines);
+        if (mesh == null || placedPosition == null || placedContext == null)
             return;
         
         pose.pushPose();
@@ -332,34 +310,21 @@ public class LittleToolPlacer extends LittleTool {
         if (marked != null)
             renderer.renderLineBox(pose, marked.getBB(), true);
         
-        var matrix = RenderSystem.getModelViewStack();
-        matrix.pushMatrix();
-        renderer.setupPreviewRenderer(lines);
-        
-        placedContext.transformMatrix(matrix, placedPosition.getMinPosX(), placedPosition.getMinPosY(), placedPosition.getMinPosZ(), cam, renderer.partialTickTime());
-        RenderSystem.applyModelViewMatrix();
-        BufferUploader.drawWithShader(mesh);
-        matrix.popMatrix();
-        RenderSystem.applyModelViewMatrix();
-        
-        if (builtResult != null) {
-            int colorAlpha = 255;
-            if (LittleActionHandlerClient.isUsingSecondMode() != placer.snapToGridByDefault(stack)) {
-                List<RenderBox> cubes = getPositingCubes(placedLevel, aimedPosition.getPos());
-                BufferBuilder builder = renderer.createTesselatorBuilder(lines);
-                if (cubes != null)
-                    for (RenderBox cube : cubes)
-                        renderer.buildBox(pose, cube, builder, colorAlpha, lines);
-                var data = builder.build();
-                if (data != null)
-                    BufferUploader.drawWithShader(data);
+        if (builtResult != null && LittleActionHandlerClient.isUsingSecondMode() != placer.snapToGridByDefault(stack)) {
+            List<RenderBox> cubes = getPositingCubes(placedLevel, aimedPosition.getPos());
+            if (cubes != null) {
+                PreviewMesh cubeMesh = new PreviewMesh();
+                for (RenderBox cube : cubes)
+                    renderer.buildBox(PreviewRenderer.EMPTY, cube, cubeMesh, 255, lines);
+                renderer.renderPreview(pose, cubeMesh, lines);
             }
         }
-        
         pose.popPose();
         
-        RenderSystem.setShaderColor(1, 1, 1, 1);
-        
+        pose.pushPose();
+        placedContext.transformPose(pose, placedPosition.getMinPosX(), placedPosition.getMinPosY(), placedPosition.getMinPosZ(), cam, renderer.partialTickTime());
+        renderer.renderPreview(pose, mesh, lines);
+        pose.popPose();
     }
     
     private List<RenderBox> getPositingCubes(Level level, BlockPos pos) {
@@ -490,22 +455,12 @@ public class LittleToolPlacer extends LittleTool {
     
     @Override
     public List<LittleMeasurement> measurements() {
-        if (!built)
+        if (!built || placedPosition == null || builtBox == null)
             return null;
         var absoluteBox = new LittleBoxAbsolute(placedPosition.getPos(), builtBox.getBox().copy(), builtBox.getGrid());
         absoluteBox.sameGrid(placedPosition, () -> absoluteBox.box.add(placedPosition.box().box.getMinVec()));
         return Arrays.asList(new LittleMeasurementSimpleBox(absoluteBox));
     }
     
-    public static record LittleGroupResult(LittleGroup group, ByteBufferBuilder buffer, MeshData data) {
-        
-        public void close() {
-            if (data instanceof MeshDataExtender m) {
-                m.keepAlive(false);
-                data.close();
-            }
-            if (buffer != null)
-                buffer.close();
-        }
-    }
+    public static record LittleGroupResult(LittleGroup group, PreviewMesh mesh) {}
 }

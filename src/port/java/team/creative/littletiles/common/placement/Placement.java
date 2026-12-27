@@ -14,6 +14,7 @@ import javax.annotation.Nullable;
 import org.apache.commons.lang3.mutable.MutableInt;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
@@ -22,9 +23,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.common.util.BlockSnapshot;
-import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.common.CommonHooks;
 import team.creative.creativecore.common.util.math.base.Facing;
 import team.creative.littletiles.LittleTiles;
 import team.creative.littletiles.common.action.LittleAction;
@@ -202,9 +201,9 @@ public class Placement {
                     }
                 
                 boolean cancelled = false;
-                BlockState against = level.getBlockState(preview.position.facing == null ? blockOffset : blockOffset.relative(preview.position.facing.toVanilla()));
+                var side = preview.position.facing == null ? Direction.UP : preview.position.facing.toVanilla();
                 for (BlockPos snapPos : blocks.keySet())
-                    if (NeoForge.EVENT_BUS.post(new BlockEvent.EntityPlaceEvent(BlockSnapshot.create(level.dimension(), level, snapPos), against, player)).isCanceled()) {
+                    if (!CommonHooks.canPlaceBlock(player, snapPos, side)) {
                         cancelled = true;
                         break;
                     }

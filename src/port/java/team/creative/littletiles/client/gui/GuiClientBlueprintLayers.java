@@ -14,7 +14,7 @@ public final class GuiClientBlueprintLayers {
     private GuiClientBlueprintLayers() {}
     public static void registerGuiBlueprint() { GuiClientRegistry.register(GuiBlueprint.class, Blueprint::new); }
     public static void registerGuiBlueprintAdd() { GuiClientRegistry.register(GuiBlueprintAdd.class, BlueprintAdd::new); }
-    private static final class Blueprint extends GuiClientLayer {
+    private static final class Blueprint extends GuiClientInputs.Configure {
         Blueprint(GuiBlueprint control) { super(control); }
         @Override public void render(GuiGraphicsExtractor graphics, Rect controlRect, Rect realRect, double scale, int mouseX, int mouseY) {
             ((GuiBlueprint) control).beforeClientRender();

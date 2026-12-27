@@ -1,50 +1,33 @@
 package team.creative.littletiles.common.gui.control.animation;
 
-import team.creative.creativecore.common.gui.IGuiParent;
-import team.creative.littletiles.client.gui.GuiClientCompat;
-import org.joml.Matrix3x2fStack;
 import org.joml.Matrix4f;
-import org.lwjgl.opengl.GL11;
 
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.math.Axis;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.sounds.SoundEvents;
-import net.neoforged.api.distmarker.Dist;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.neoforged.neoforge.client.ClientHooks;
-import team.creative.creativecore.client.render.GuiRenderHelper;
-import team.creative.creativecore.client.render.box.RenderBox;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.sounds.SoundEvents;
 import team.creative.creativecore.common.gui.GuiControl;
+import team.creative.creativecore.common.gui.IGuiParent;
 import team.creative.creativecore.common.gui.event.GuiControlChangedEvent;
-import team.creative.creativecore.common.gui.style.ControlFormatting;
-import team.creative.creativecore.common.gui.style.Icon;
 import team.creative.creativecore.common.util.math.base.Facing;
-import team.creative.creativecore.common.util.math.geo.Rect;
 import team.creative.creativecore.common.util.math.vec.SmoothValue;
 import team.creative.creativecore.common.util.math.vec.Vec3d;
-import team.creative.creativecore.common.util.mc.ColorUtils;
+import team.creative.littletiles.client.gui.GuiClientCompat;
+import team.creative.littletiles.client.gui.GuiClientIsoAnimationViewer;
 import team.creative.littletiles.common.grid.LittleGrid;
 import team.creative.littletiles.common.gui.tool.blueprint.GuiBlueprintAnimationStorage;
 import team.creative.littletiles.common.gui.tool.blueprint.GuiTreeItemStructure;
 import team.creative.littletiles.common.math.box.LittleBox;
 
 public class GuiIsoAnimationViewer extends GuiControl {
+    static {
+        if (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT)
+            GuiClientIsoAnimationViewer.register();
+    }
     
     private static final float MAXIMUM_ZOOM = 1F / (float) LittleGrid.OVERALL_DEFAULT_PIXEL_LENGTH;
     
@@ -183,9 +166,6 @@ public class GuiIsoAnimationViewer extends GuiControl {
         if (dist() != null)
             dist().playSound(SoundEvents.WOODEN_BUTTON_CLICK_ON);
     }
-    public ControlFormatting getControlFormatting() {
-        return ControlFormatting.NESTED_NO_PADDING;
-    }
     
     public void resetView() {
         offX.set(0);
@@ -218,13 +198,10 @@ public class GuiIsoAnimationViewer extends GuiControl {
         float dimensionScale = Math.min(GuiClientCompat.rect(this).getContentWidth(), (float) GuiClientCompat.rect(this).getContentHeight());
         return (float) (dimensionScale * Math.pow(this.scale.current(), 2));
     }
+    
+    /** Updates everything that changes over time, has to be called once per frame. */
     @Environment(EnvType.CLIENT)
-    protected void renderContent(GuiGraphicsExtractor graphics, Rect controlRect, Rect realRect, double controlScale, int mouseX, int mouseY) {
-        GuiBlueprintAnimationStorage storage = item.blueprint.storage;
-        
-        if (!storage.isReady() || !storage.isReady(item))
-            return;
-        
+    public void updateView() {
         if (!initialized) {
             resetView();
             initialized = true;
@@ -236,115 +213,29 @@ public class GuiIsoAnimationViewer extends GuiControl {
         scale.tick();
         offX.tick();
         offY.tick();
-        
-        Minecraft mc = Minecraft.getInstance();
-        Window window = mc.getWindow();
-        
-        RenderSystem.applyModelViewMatrix();
-        PoseStack pose = new PoseStack();
-        
-        RenderSystem.setShaderColor(1, 1, 1, 1);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        
-        RenderSystem.enableDepthTest();
-        
-        double guiScale = window.getGuiScale();
-        int height = (int) (realRect.getHeight() * guiScale);
-        RenderSystem.viewport((int) (realRect.minX * guiScale), (int) (window.getHeight() - realRect.minY * guiScale - height), (int) (realRect.getWidth() * guiScale), height);
-        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
-        Matrix4f projection = new Matrix4f().ortho(0.0F, (float) realRect.getWidth(), 0, (float) realRect.getHeight(), -1000.0F, ClientHooks.getGuiFarPlane());
-        RenderSystem.setProjectionMatrix(projection, VertexSorting.DISTANCE_TO_ORIGIN);
-        
-        Vec3d center = storage.center();
-        
-        pose.translate(GuiClientCompat.rect(this).getWidth() / 2, GuiClientCompat.rect(this).getHeight() / 2, 0);
-        
+    }
+    
+    /** @param distance
+     *            between the camera and the center in blocks
+     * @return size of a block in gui pixels */
+    @Environment(EnvType.CLIENT)
+    public float setupView(PoseStack pose, float distance) {
         float scale = calculateScale();
         pose.scale(scale, scale, scale);
+        pose.translate(offX.current(), -offY.current(), -distance);
         
-        pose.translate(offX.current(), -offY.current(), 0);
+        pose.mulPose(new Matrix4f().rotation(Axis.XP.rotationDegrees((float) rotX.current())));
+        pose.mulPose(new Matrix4f().rotation(Axis.YP.rotationDegrees((float) rotY.current())));
+        pose.mulPose(new Matrix4f().rotation(Axis.ZP.rotationDegrees((float) rotZ.current())));
         
-        pose.mulPose(new org.joml.Matrix4f().rotation(Axis.XP.rotationDegrees((float) rotX.current())));
-        pose.mulPose(new org.joml.Matrix4f().rotation(Axis.YP.rotationDegrees((float) rotY.current())));
-        pose.mulPose(new org.joml.Matrix4f().rotation(Axis.ZP.rotationDegrees((float) rotZ.current())));
+        Vec3d center = item.blueprint.storage.center();
         pose.translate(-center.x, -center.y, -center.z);
-        
-        storage.renderAll(pose, projection, mc);
-        
-        RenderSystem.depthMask(true);
-        RenderSystem.disableCull();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderColor(1, 1, 1, 1);
-        if (visibleAxis) {
-            RenderSystem.setShader(GameRenderer::getRendertypeLinesShader);
-            Tesselator tesselator = Tesselator.getInstance();
-            BufferBuilder bufferbuilder = tesselator.begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
-            int colorAlpha = 255;
-            RenderBox renderBox = box.getRenderingBox(grid);
-            RenderSystem.disableDepthTest();
-            RenderSystem.lineWidth(16.0F);
-            renderBox.renderLines(pose, bufferbuilder, colorAlpha);
-            BufferUploader.drawWithShader(bufferbuilder.buildOrThrow());
-        }
-        
-        RenderSystem.viewport(0, 0, window.getWidth(), window.getHeight());
-        RenderSystem.setProjectionMatrix(new Matrix4f().ortho(0.0F, (float) (window.getWidth() / window.getGuiScale()), (float) (window.getHeight() / window.getGuiScale()), 0.0F,
-            1000.0F, ClientHooks.getGuiFarPlane()), VertexSorting.ORTHOGRAPHIC_Z);
-        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
-        
-        Lighting.setupFor3DItems();
-        RenderSystem.disableDepthTest();
-        
-        Matrix3x2fStack gui = graphics.pose();
-        {
-            gui.pushMatrix();
-            
-            int axisWidth = 20;
-            int axisHeight = 16;
-            
-            Font font = Minecraft.getInstance().font;
-            
-            graphics.text(font, view.xAxis.axis.name(), (int) (GuiClientCompat.rect(this).getWidth() / 2 - axisWidth / 2), (int) (GuiClientCompat.rect(this).getHeight() - axisHeight + font.lineHeight / 2), ColorUtils.WHITE);
-            Icon icon = view.xAxis.positive ? Icon.ARROW_RIGHT : Icon.ARROW_LEFT;
-            
-            gui.translate((float) (GuiClientCompat.rect(this).getWidth() / 2 - axisWidth / 2), (float) (GuiClientCompat.rect(this).getHeight() - axisHeight));
-            RenderSystem.setShaderTexture(0, icon.location());
-            RenderSystem.setShaderColor(0, 0, 0, 1);
-            GuiRenderHelper.textureRect(graphics, 9, 0, icon.width(), icon.height(), icon.minX(), icon.minY());
-            RenderSystem.setShaderColor(1, 1, 1, 1);
-            GuiRenderHelper.textureRect(graphics, 8, 0, icon.width(), icon.height(), icon.minX(), icon.minY());
-            
-            gui.popMatrix();
-            gui.pushMatrix();
-            
-            graphics.text(font, view.yAxis.axis.name(), 5, (int) (GuiClientCompat.rect(this).getHeight() / 2 - axisHeight / 2), ColorUtils.WHITE);
-            icon = view.yAxis.positive ? Icon.ARROW_UP : Icon.ARROW_DOWN;
-            
-            gui.translate((float) (0), (float) (GuiClientCompat.rect(this).getHeight() / 2 - axisHeight - 2));
-            RenderSystem.setShaderTexture(0, icon.location());
-            RenderSystem.setShaderColor(0, 0, 0, 1);
-            GuiRenderHelper.textureRect(graphics, 0, -9, icon.width(), icon.height(), icon.minX(), icon.minY());
-            RenderSystem.setShaderColor(1, 1, 1, 1);
-            GuiRenderHelper.textureRect(graphics, 0, -8, icon.width(), icon.height(), icon.minX(), icon.minY());
-            
-            gui.popMatrix();
-        }
+        return scale;
     }
-    @Environment(EnvType.CLIENT)
-    protected void renderContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {}
+    
     public void closed() {}
     public void init() {}
     public void tick() {}
-    public void flowX(int width, int preferred) {}
-    public void flowY(int width, int height, int preferred) {}
-    protected int preferredWidth(int availableWidth) {
-        return 10;
-    }
-    protected int preferredHeight(int width, int availableHeight) {
-        return 10;
-    }
     
     public team.creative.creativecore.common.util.math.base.Axis axis() {
         return view.zAxis.axis;

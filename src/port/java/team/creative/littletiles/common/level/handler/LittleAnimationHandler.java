@@ -134,7 +134,7 @@ public abstract class LittleAnimationHandler extends LevelHandler {
             LittleHitResult tempResult = entity.rayTrace(pos, look, partialTick);
             if (tempResult == null || !(tempResult.hit instanceof BlockHitResult))
                 continue;
-            double tempDistance = pos.distanceTo(VecOriginPose.of(entity.getOrigin(), partialTick).transform(tempResult.hit.getLocation()));
+            double tempDistance = pos.distanceTo(tempResult.getRealLocation(partialTick)); // Might be part of a child animation
             if (tempDistance < distance) {
                 newHit = tempResult;
                 distance = tempDistance;

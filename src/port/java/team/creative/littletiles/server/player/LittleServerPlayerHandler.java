@@ -1,5 +1,6 @@
 package team.creative.littletiles.server.player;
 
+import team.creative.littletiles.common.block.mc.BlockTile;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -121,7 +122,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.common.util.TriState;
-import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import team.creative.littletiles.LittleTiles;
 import team.creative.littletiles.common.level.little.LittleLevel;
@@ -842,8 +842,7 @@ public class LittleServerPlayerHandler implements ServerPlayerConnection, Tickab
     
     public boolean destroyBlock(Level level, BlockPos pos) {
         BlockState blockstate1 = level.getBlockState(pos);
-        var event = CommonHooks.fireBlockBreak(level, getGameMode(), player, pos, blockstate1);
-        if (event.isCanceled())
+        if (!CommonHooks.canBreakBlock(level, player, pos, blockstate1))
             return false;
         
         BlockEntity blockentity = level.getBlockEntity(pos);
@@ -872,10 +871,6 @@ public class LittleServerPlayerHandler implements ServerPlayerConnection, Tickab
         if (flag1 && flag)
             block.playerDestroy((ServerLevel) level, this.player, pos, blockstate, blockentity, itemstack1);
         
-        // Neo: Fire the PlayerDestroyItemEvent if the tool was broken at any point during the break process
-        if (itemstack.isEmpty() && !itemstack1.isEmpty())
-            EventHooks.onPlayerDestroyItem(this.player, itemstack1, InteractionHand.MAIN_HAND);
-        
         return true;
     }
     
@@ -889,6 +884,8 @@ public class LittleServerPlayerHandler implements ServerPlayerConnection, Tickab
      *            If the player breaking the block can harvest the drops of the block
      * @return If the block was removed, as reported by {@link BlockState#onDestroyedByPlayer}. */
     private boolean removeBlock(Level level, BlockPos pos, BlockState state, boolean canHarvest) {
+        if (state.getBlock() instanceof BlockTile) // Tiles are destroyed by an action of the client, never the whole block
+            return false;
         boolean removed = level.removeBlock(pos, canHarvest);
         if (removed)
             state.getBlock().destroy(level, pos, state);

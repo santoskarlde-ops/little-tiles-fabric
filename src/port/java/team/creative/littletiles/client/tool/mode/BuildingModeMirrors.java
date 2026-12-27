@@ -10,16 +10,9 @@ import javax.annotation.Nullable;
 
 import com.mojang.blaze3d.Blaze3D;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
@@ -27,13 +20,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult.Type;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.common.NeoForge;
 import team.creative.creativecore.common.config.api.CreativeConfig;
 import team.creative.creativecore.client.gui.integration.ScreenEventListener;
 import team.creative.creativecore.common.util.math.base.Facing;
-import team.creative.creativecore.common.util.math.box.ABB;
 import team.creative.creativecore.common.util.math.vec.Vec3d;
 import team.creative.creativecore.common.util.mc.ColorUtils;
 import team.creative.creativecore.common.util.mc.PlayerUtils;
@@ -41,6 +30,7 @@ import team.creative.creativecore.common.util.type.tree.NamedTree;
 import team.creative.littletiles.client.LittleTilesClient;
 import team.creative.littletiles.client.action.LittleActionHandlerClient;
 import team.creative.littletiles.client.render.overlay.OverlayRenderer.OverlayGuiLayer;
+import team.creative.littletiles.client.render.overlay.PreviewMesh;
 import team.creative.littletiles.client.render.overlay.PreviewRenderer;
 import team.creative.littletiles.client.render.overlay.PreviewRenderer.BoxRenderResult;
 import team.creative.littletiles.client.tool.LittleTool;
@@ -56,6 +46,7 @@ import team.creative.littletiles.common.math.box.collection.LittleBoxesSimple;
 import team.creative.littletiles.common.math.vec.LittleVec;
 import team.creative.littletiles.common.math.vec.LittleVecGrid;
 import team.creative.littletiles.common.placement.PlacementHelper;
+import team.creative.littletiles.fabric.client.ClientInputEvents;
 
 public class BuildingModeMirrors extends BuildingModeFeature implements BuildingModeRule {
     
@@ -83,7 +74,7 @@ public class BuildingModeMirrors extends BuildingModeFeature implements Building
     private int zColor = ColorUtils.MAGENTA;
     
     public BuildingModeMirrors() {
-        NeoForge.EVENT_BUS.register(this);
+        ClientInputEvents.MOUSE_PRESS.register(this::mousePressed);
     }
     
     @Override
@@ -159,13 +150,9 @@ public class BuildingModeMirrors extends BuildingModeFeature implements Building
         if (!lines) {
             pose.pushPose();
             pose.translate(-cam.x, -cam.y, -cam.z);
-            renderer.setupPreviewRenderer(false);
             for (MirrorOrigin mirror : mirrorOrigins)
                 mirror.renderMirrors(renderer, pose);
             pose.popPose();
-            
-            RenderSystem.setShaderColor(1, 1, 1, 1);
-            RenderSystem.enableCull();
             return active;
         }
         
@@ -173,7 +160,7 @@ public class BuildingModeMirrors extends BuildingModeFeature implements Building
             return false;
         
         var context = renderer.blockHitContext();
-        if (context.isSubLevel()) {
+        if (blockHit != null && context.isSubLevel()) {
             Vec3 newLocation = context.toRealWorld(blockHit.getLocation());
             BlockPos blockPos = BlockPos.containing(newLocation);
             if (blockHit.getType() == Type.MISS)
@@ -197,9 +184,8 @@ public class BuildingModeMirrors extends BuildingModeFeature implements Building
                 box.growToIncludePixel(first.getRelative(boxes.pos));
                 box.growToIncludePixel(last.getRelative(boxes.pos));
                 boxes.add(box);
-                var result = renderer.buildBoxes(pose, boxes, lines);
-                renderer.renderSeethroughLines(cam, lines, result.pos(), result.data(), color);
-                result.close();
+                var result = renderer.buildBoxes(boxes, lines);
+                renderer.renderSeethroughLines(cam, result.pos(), result.data(), color);
             });
         }
         
@@ -210,29 +196,25 @@ public class BuildingModeMirrors extends BuildingModeFeature implements Building
             LittleBoxes boxes = new LittleBoxesSimple(mirrorOrigins.getFirst().pos(), LittleGrid.MIN);
             for (MirrorOrigin origin : mirrorOrigins)
                 boxes.addBox(origin.box);
-            result = renderer.buildBoxes(pose, boxes, lines);
+            result = renderer.buildBoxes(boxes, lines);
         }
         
         if (mirrorOrigins != null && result != null) {
             if (marked != -1 && marked < mirrorOrigins.size()) {
                 pose.pushPose();
                 pose.translate(-cam.x, -cam.y, -cam.z);
-                mirrorOrigins.get(marked).render(pose, true);
+                renderer.renderLineBox(pose, mirrorOrigins.get(marked).box.toABB(), 3, 6);
                 pose.popPose();
             }
             
-            renderer.renderSeethroughLines(cam, lines, result.pos(), result.data(), color);
-            
+            renderer.renderSeethroughLines(cam, result.pos(), result.data(), color);
         }
         
         return active; // Disable standard rendering during selection mode.
     }
     
     private void removeCache() {
-        if (result != null) {
-            result.close();
-            result = null;
-        }
+        result = null;
     }
     
     public int select(PreviewRenderer renderer) {
@@ -257,15 +239,14 @@ public class BuildingModeMirrors extends BuildingModeFeature implements Building
         return index;
     }
     
-    @SubscribeEvent
-    public void mouseClicked(InputEvent.MouseButton.Pre event) {
-        if (event.getAction() != InputConstants.PRESS || MC.player == null || MC.gui.screen() != null || !active)
-            return;
+    public boolean mousePressed(int button) {
+        if (MC.player == null || !active)
+            return false;
         
-        boolean doubleClick = lastMouseKey == event.getButton() && Blaze3D.getTime() - lastMouseClicked < ScreenEventListener.DOUBLE_CLICK_TIME;
-        lastMouseKey = event.getButton();
+        boolean doubleClick = lastMouseKey == button && Blaze3D.getTime() - lastMouseClicked < ScreenEventListener.DOUBLE_CLICK_TIME;
+        lastMouseKey = button;
         lastMouseClicked = Blaze3D.getTime();
-        if (event.getButton() == InputConstants.MOUSE_BUTTON_LEFT) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             if (LittleActionHandlerClient.isUsingSecondMode())
                 if (doubleClick)
                     reset();
@@ -278,7 +259,7 @@ public class BuildingModeMirrors extends BuildingModeFeature implements Building
                 }
             else
                 marked = select(LittleTilesClient.PREVIEW_RENDERER.renderer);
-        } else if (event.getButton() == InputConstants.MOUSE_BUTTON_RIGHT) {
+        } else if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
             int index = select(LittleTilesClient.PREVIEW_RENDERER.renderer);
             if (index >= 0) {
                 var renderer = LittleTilesClient.PREVIEW_RENDERER.renderer;
@@ -291,7 +272,7 @@ public class BuildingModeMirrors extends BuildingModeFeature implements Building
                 var direction = mirrorOrigins.get(index).facing(pos, look);
                 if (direction != null)
                     mirrorOrigins.get(index).toggle(direction.getAxis());
-            } else {
+            } else if (last != null) {
                 if (first == null)
                     first = last.copy();
                 else {
@@ -302,7 +283,7 @@ public class BuildingModeMirrors extends BuildingModeFeature implements Building
             }
         }
         
-        event.setCanceled(true);
+        return true;
     }
     
     @Override
@@ -401,15 +382,8 @@ public class BuildingModeMirrors extends BuildingModeFeature implements Building
                 actions.add(actions.get(i).mirror(axis, box));
         }
         
-        private void renderMirror(PoseStack pose, Axis axis, Vec3 center, int color) {
-            float normalX = axis == Axis.X ? 1 : 0;
-            float normalY = axis == Axis.Y ? 1 : 0;
-            float normalZ = axis == Axis.Z ? 1 : 0;
-            
+        private void buildMirror(PreviewMesh mesh, Axis axis, Vec3 center, int color) {
             color = ColorUtils.setAlpha(color, 100);
-            
-            Tesselator tesselator = Tesselator.getInstance();
-            BufferBuilder bufferbuilder = tesselator.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR_NORMAL);
             var a = team.creative.creativecore.common.util.math.base.Axis.get(axis);
             float size = 1000;
             float doubleSize = size * 2;
@@ -417,59 +391,25 @@ public class BuildingModeMirrors extends BuildingModeFeature implements Building
             
             vec.set(a.one(), vec.get(a.one()) - size);
             vec.set(a.two(), vec.get(a.two()) - size);
-            
-            RenderSystem.disableCull();
-            bufferbuilder.addVertex(pose.last().pose(), (float) vec.x, (float) vec.y, (float) vec.z).setColor(color).setNormal(normalX, normalY, normalZ);
+            mesh.addVertex((float) vec.x, (float) vec.y, (float) vec.z).setColor(color);
             vec.set(a.one(), vec.get(a.one()) + doubleSize);
-            bufferbuilder.addVertex(pose.last().pose(), (float) vec.x, (float) vec.y, (float) vec.z).setColor(color).setNormal(normalX, normalY, normalZ);
+            mesh.addVertex((float) vec.x, (float) vec.y, (float) vec.z).setColor(color);
             vec.set(a.two(), vec.get(a.two()) + doubleSize);
-            bufferbuilder.addVertex(pose.last().pose(), (float) vec.x, (float) vec.y, (float) vec.z).setColor(color).setNormal(normalX, normalY, normalZ);
+            mesh.addVertex((float) vec.x, (float) vec.y, (float) vec.z).setColor(color);
             vec.set(a.one(), vec.get(a.one()) - doubleSize);
-            bufferbuilder.addVertex(pose.last().pose(), (float) vec.x, (float) vec.y, (float) vec.z).setColor(color).setNormal(normalX, normalY, normalZ);
-            
-            BufferUploader.drawWithShader(bufferbuilder.buildOrThrow());
+            mesh.addVertex((float) vec.x, (float) vec.y, (float) vec.z).setColor(color);
         }
         
         public void renderMirrors(PreviewRenderer renderer, PoseStack pose) {
             Vec3 center = this.box.toAABB().getCenter();
+            PreviewMesh mesh = new PreviewMesh();
             if (x)
-                renderMirror(pose, Axis.X, center, xColor);
+                buildMirror(mesh, Axis.X, center, xColor);
             if (y)
-                renderMirror(pose, Axis.Y, center, yColor);
+                buildMirror(mesh, Axis.Y, center, yColor);
             if (z)
-                renderMirror(pose, Axis.Z, center, zColor);
-        }
-        
-        public void render(PoseStack pose, boolean selected) {
-            Tesselator tesselator = Tesselator.getInstance();
-            BufferBuilder bufferbuilder = tesselator.begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
-            
-            RenderSystem.depthMask(true);
-            RenderSystem.disableCull();
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.enableDepthTest();
-            
-            ABB box = this.box.toABB();
-            box.inflate(0.002);
-            
-            RenderSystem.setShader(GameRenderer::getRendertypeLinesShader);
-            
-            RenderSystem.lineWidth(3.0F);
-            box.renderLines(pose, bufferbuilder, 0, 0, 0, 1F);
-            
-            BufferUploader.drawWithShader(bufferbuilder.buildOrThrow());
-            
-            RenderSystem.disableDepthTest();
-            if (selected) {
-                bufferbuilder = tesselator.begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
-                RenderSystem.lineWidth(6.0F);
-                box.renderLines(pose, bufferbuilder, 1F, 0.3F, 0.0F, 1F);
-                BufferUploader.drawWithShader(bufferbuilder.buildOrThrow());
-            }
-            
-            RenderSystem.enableDepthTest();
-            RenderSystem.enableCull();
+                buildMirror(mesh, Axis.Z, center, zColor);
+            renderer.renderPlanes(pose, mesh);
         }
         
         public void toggle(Axis axis) {

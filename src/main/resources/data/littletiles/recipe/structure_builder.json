@@ -11,14 +11,8 @@
     ],
     "type": "littletiles:crafting_shaped_premade",
     "key": {
-        "X": {
-            "tag": "minecraft:planks"
-        },
-        "R": {
-            "item": "minecraft:redstone_block"
-        },
-        "C": {
-            "item": "minecraft:black_concrete"
-        }
+        "X": "#minecraft:planks",
+        "R": "minecraft:redstone_block",
+        "C": "minecraft:black_concrete"
     }
 }

@@ -47,7 +47,8 @@ import team.creative.littletiles.common.placement.setting.PlacementPlayerSetting
 
 public class ItemMultiTiles extends Item implements ILittlePlacer, IItemTooltip {
     
-    private static final List<ItemStack> EXAMPLES = new ArrayList<>();
+    /** Only filled on the client, the files are part of the assets */
+    private static final List<CompoundTag> EXAMPLES = new ArrayList<>();
     
     public static ItemStack of(LittleElement element) {
         return of(element, LittleGrid.MIN, LittleGrid.MIN.box());
@@ -71,15 +72,11 @@ public class ItemMultiTiles extends Item implements ILittlePlacer, IItemTooltip 
         EXAMPLES.clear();
         Map<Identifier, Resource> files = manager.listResources("example", x -> x.getNamespace().equals(LittleTiles.MODID) && x.getPath().endsWith(".struct"));
         for (Entry<Identifier, Resource> file : files.entrySet()) {
-            try {
-                ItemStack stack = new ItemStack(LittleTilesRegistry.ITEM_TILES.value());
-                var in = file.getValue().open();
+            try (var in = file.getValue().open()) {
                 CompoundTag nbt = TagParser.parseCompoundFully(IOUtils.toString(in, Charsets.UTF_8));
                 if (OldLittleTilesDataParser.isOld(nbt))
                     nbt = OldLittleTilesDataParser.convert(nbt);
-                ILittleTool.setData(stack, nbt);
-                EXAMPLES.add(stack);
-                in.close();
+                EXAMPLES.add(nbt);
             } catch (LittleMissingGridException e) {
                 
             } catch (Exception e) {
@@ -89,12 +86,15 @@ public class ItemMultiTiles extends Item implements ILittlePlacer, IItemTooltip 
     }
     
     public static void collectExamples(CreativeModeTab.Output output) {
-        for (ItemStack stack : EXAMPLES)
+        for (CompoundTag nbt : EXAMPLES) {
+            ItemStack stack = new ItemStack(LittleTilesRegistry.ITEM_TILES.value());
+            ILittleTool.setData(stack, nbt.copy());
             output.accept(stack);
+        }
     }
     
-    public ItemMultiTiles() {
-        super(new Item.Properties());
+    public ItemMultiTiles(Item.Properties properties) {
+        super(properties);
     }
     
     public static String getStructure(ItemStack stack) {

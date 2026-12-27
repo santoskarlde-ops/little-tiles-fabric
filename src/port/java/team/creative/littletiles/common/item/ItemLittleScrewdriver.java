@@ -35,8 +35,8 @@ import team.creative.littletiles.common.packet.action.ChangedPosPacket;
 
 public class ItemLittleScrewdriver extends Item implements ILittleTool, IItemTooltip {
     
-    public ItemLittleScrewdriver() {
-        super(new Item.Properties().stacksTo(1));
+    public ItemLittleScrewdriver(Item.Properties properties) {
+        super(properties.stacksTo(1));
     }
     
     @Override

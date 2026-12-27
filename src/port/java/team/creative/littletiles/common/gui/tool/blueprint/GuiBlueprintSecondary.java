@@ -62,7 +62,7 @@ public class GuiBlueprintSecondary extends GuiConfigureTool {
         add(new GuiGridConfig(this, "grid", getPlayer(), PlacementPlayerSetting.grid(getPlayer()), LittleTilesClient::grid));
         
         GuiComboBox<PlacementMode> modeBox = new GuiComboBox<>(this, "mode", PlacementMode.map());
-        modeBox.select(PlacementPlayerSetting.placementMode(getPlayer()));
+        modeBox.selectSilent(PlacementPlayerSetting.placementMode(getPlayer()));
         add(modeBox);
         add(new GuiLabel(this, "text"));
         raiseEvent(new GuiControlChangedEvent(modeBox));

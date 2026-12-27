@@ -1,5 +1,8 @@
 package team.creative.littletiles.server;
 
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import team.creative.littletiles.server.player.LittleServerPlayerConnection;
 import team.creative.littletiles.common.compat.creativecore.VecOriginPose;
 
 import net.minecraft.server.level.ServerPlayer;
@@ -9,8 +12,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
-import net.neoforged.neoforge.common.NeoForge;
 import team.creative.littletiles.LittleTiles;
 import team.creative.littletiles.common.action.LittleActionActivated;
 import team.creative.littletiles.common.block.mc.BlockTile;
@@ -26,10 +27,14 @@ public class LittleTilesServer {
     public static NeighborUpdateOrganizer NEIGHBOR;
     public static LittleInteractionHandlerServer INTERACTION;
     
-    public static void init(FMLCommonSetupEvent event) {
+    public static void init() {
         NEIGHBOR = new NeighborUpdateOrganizer();
         INTERACTION = new LittleInteractionHandlerServer();
-        NeoForge.EVENT_BUS.addListener(LittleActionHandlerServer::playerLoggedIn);
+        LittleServerPlayerConnection.register();
+        // The client creates a new setting for every level
+        ServerPlayerEvents.JOIN.register(LittleActionHandlerServer::playerLoggedIn);
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, player, alive) -> LittleActionHandlerServer.playerLoggedIn(player));
+        ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> LittleActionHandlerServer.playerLoggedIn(player));
     }
     
     /** activates blocks and animations from littletiles on server side
@@ -53,7 +58,7 @@ public class LittleTilesServer {
         double distance = result != null ? pos.distanceTo(result.getLocation()) : 0;
         for (LittleEntity animation : handler.find(box)) {
             LittleHitResult tempResult = handler.getHit(pos, look, pos.distanceTo(look), 1);
-            if (!tempResult.isBlock())
+            if (tempResult == null || !tempResult.isBlock())
                 continue;
             double tempDistance = pos.distanceTo(VecOriginPose.of(animation.getOrigin()).transform(tempResult.asBlockHit().getLocation()));
             if (result == null || tempDistance < distance) {

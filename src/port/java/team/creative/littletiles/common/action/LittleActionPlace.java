@@ -170,7 +170,7 @@ public class LittleActionPlace extends LittleAction<Boolean> {
         
         try {
             inventory.startSimulation();
-            return take(source, inventory, entry.stack) && entry.arePreviewsEqual(preview.previews);
+            return take(source, inventory, entry.createStack()) && entry.arePreviewsEqual(preview.previews);
         } finally {
             inventory.stopSimulation();
         }
@@ -179,7 +179,7 @@ public class LittleActionPlace extends LittleAction<Boolean> {
     protected void drainIngredientsAfterPlacing(LittleActionSource source, LittleInventory inventory, PlacementResult placedTiles,
             LittleGroup previews) throws LittleActionException {
         if (action == PlaceAction.PREMADE) {
-            take(source, inventory, LittlePremadeRegistry.getPreview(previews.getStructureId()).stack);
+            take(source, inventory, LittlePremadeRegistry.getPreview(previews.getStructureId()).createStack());
             return;
         }
         LittleIngredients ingredients = LittleIngredient.extractStructureOnly(source.getActionRegistry(), previews);

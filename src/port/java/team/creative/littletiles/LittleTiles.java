@@ -1,12 +1,22 @@
 package team.creative.littletiles;
 
+import team.creative.littletiles.common.block.mc.BlockTile;
+import com.mojang.brigadier.CommandDispatcher;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.transfer.v1.item.ContainerStorage;
+import net.fabricmc.fabric.api.transfer.v1.item.ItemStorage;
+import net.fabricmc.fabric.api.transfer.v1.item.ItemVariant;
+import net.fabricmc.fabric.api.transfer.v1.storage.Storage;
+import net.fabricmc.fabric.api.transfer.v1.storage.base.CombinedStorage;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.Direction;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import net.fabricmc.fabric.api.recipe.v1.ingredient.CustomIngredientSerializer;
@@ -18,37 +28,18 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.TagKey;
-import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.Container;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.ModList;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
-import net.neoforged.fml.loading.FMLLoader;
-import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.common.NeoForgeConfig;
-import net.neoforged.neoforge.event.AddReloadListenerEvent;
-import net.neoforged.neoforge.event.server.ServerStartingEvent;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
-import net.neoforged.neoforge.items.wrapper.CombinedInvWrapper;
-import net.neoforged.neoforge.items.wrapper.InvWrapper;
 import team.creative.creativecore.common.config.holder.CreativeConfigRegistry;
 import team.creative.creativecore.common.network.CreativeNetwork;
 import team.creative.creativecore.common.util.argument.StringArrayArgumentType;
 import team.creative.creativecore.common.util.mc.ColorUtils;
-import team.creative.littletiles.client.LittleTilesClient;
 import team.creative.littletiles.common.action.LittleActionActivated;
 import team.creative.littletiles.common.action.LittleActionColorBoxes;
 import team.creative.littletiles.common.action.LittleActionColorBoxes.LittleActionColorBoxesFiltered;
@@ -71,13 +62,11 @@ import team.creative.littletiles.common.entity.animation.LittleAnimationLevel;
 import team.creative.littletiles.common.filter.TileFilters;
 import team.creative.littletiles.common.grid.LittleGrid;
 import team.creative.littletiles.common.ingredient.rules.IngredientRules;
-import team.creative.littletiles.common.item.ItemMultiTiles;
 import team.creative.littletiles.common.item.LittleItemHandler;
 import team.creative.littletiles.common.level.handler.LittleAnimationHandler;
 import team.creative.littletiles.common.level.handler.LittleAnimationHandlers;
 import team.creative.littletiles.common.level.tick.LittleTickers;
 import team.creative.littletiles.common.math.box.LittleBox;
-import team.creative.littletiles.common.compat.theoneprobe.TheOneProbeManager;
 import team.creative.littletiles.common.packet.LittlePacketTypes;
 import team.creative.littletiles.common.packet.action.ActionMessagePacket;
 import team.creative.littletiles.common.packet.action.BlockPacket;
@@ -103,7 +92,6 @@ import team.creative.littletiles.common.packet.item.ShapeConfigPacket;
 import team.creative.littletiles.common.packet.item.WrenchReceiveInfoPacket;
 import team.creative.littletiles.common.packet.item.WrenchRequestInfoPacket;
 import team.creative.littletiles.common.packet.structure.BedUpdate;
-import team.creative.littletiles.common.packet.structure.StructureBlockToEntityPacket;
 import team.creative.littletiles.common.packet.structure.StructureEntityToBlockPacket;
 import team.creative.littletiles.common.packet.structure.StructureOutputConfigurationChanged;
 import team.creative.littletiles.common.packet.structure.StructureStartAnimationPacket;
@@ -126,7 +114,6 @@ import team.creative.littletiles.common.structure.type.bed.LittleBedEventHandler
 import team.creative.littletiles.mixin.server.level.ChunkMapAccessor;
 import team.creative.littletiles.server.LittleTilesServer;
 
-@Mod(LittleTiles.MODID)
 public class LittleTiles {
     
     public static final String MODID = "littletiles";
@@ -139,29 +126,19 @@ public class LittleTiles {
     
     public static TagKey<Block> STORAGE_BLOCKS;
     
-    public LittleTiles(IEventBus bus) {
-        bus.addListener(this::init);
-        bus.addListener(this::registerCapabilities);
-        if (FMLLoader.getDist() == Dist.CLIENT)
-            LittleTilesClient.load(bus);
-        
-        NeoForge.EVENT_BUS.addListener(this::serverStarting);
-        NeoForge.EVENT_BUS.addListener(this::reloadListener);
-        
-        LittleTilesRegistry.BLOCKS.register(bus);
-        LittleTilesRegistry.ITEMS.register(bus);
-        LittleTilesRegistry.DATA_COMPONENTS.register(bus);
-        LittleTilesRegistry.BLOCK_ENTITIES.register(bus);
-        LittleTilesRegistry.ENTITIES.register(bus);
-        LittleTilesRegistry.CREATIVE_TABS.register(bus);
-        LittleTilesRegistry.RECIPE_SERIALIZERS.register(bus);
+    /** Called once by the Fabric entrypoint. Registries are open at that point, but items have no components yet, so no ItemStack may be created in here. */
+    public static void init() {
+        LittleTilesRegistry.init();
         CustomIngredientSerializer.register(StructureIngredient.SERIALIZER);
         
         LittlePacketTypes.init();
         LittleStructureRegistry.initStructures();
-    }
-    
-    private void init(final FMLCommonSetupEvent event) {
+        
+        ServerLifecycleHooks.init();
+        CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> registerCommands(dispatcher));
+        registerStorages();
+        BlockTile.registerEvents();
+        
         IngredientRules.loadRules();
         
         NETWORK.registerType(ActionMessagePacket.class, ActionMessagePacket::new);
@@ -181,7 +158,6 @@ public class LittleTiles {
         NETWORK.registerType(WrenchRequestInfoPacket.class, WrenchRequestInfoPacket::new);
         
         NETWORK.registerType(BedUpdate.class, BedUpdate::new);
-        NETWORK.registerType(StructureBlockToEntityPacket.class, StructureBlockToEntityPacket::new);
         NETWORK.registerType(StructureEntityToBlockPacket.class, StructureEntityToBlockPacket::new);
         NETWORK.registerType(StructureOutputConfigurationChanged.class, StructureOutputConfigurationChanged::new);
         NETWORK.registerType(StructureUpdate.class, StructureUpdate::new);
@@ -207,6 +183,7 @@ public class LittleTiles {
         NETWORK.registerType(LittleInteractionPacket.class, LittleInteractionPacket::new);
         
         CreativeConfigRegistry.ROOT.registerValue(MODID, CONFIG = new LittleTilesConfig());
+        LittleGrid.configure(CONFIG.core.highest); // Grids are needed before the first config is loaded
         
         LittleActionRegistry.register(LittleActions.class, LittleActions::new);
         LittleActionRegistry.register(LittleActionPlace.class, LittleActionPlace::new);
@@ -217,15 +194,10 @@ public class LittleTiles {
         LittleActionRegistry.register(LittleActionDestroyBoxesFiltered.class, LittleActionDestroyBoxesFiltered::new);
         LittleActionRegistry.register(LittleActionDestroy.class, LittleActionDestroy::new);
         
-        NeoForge.EVENT_BUS.register(new LittleBedEventHandler());
+        LittleBedEventHandler.register();
         LittleItemHandler.register();
         
-        LittleTilesServer.init(event);
-        
-        if (ModList.get().isLoaded(TheOneProbeManager.modid))
-            TheOneProbeManager.init();
-        
-        //NeoForge.EVENT_BUS.register(ChiselAndBitsConveration.class);
+        LittleTilesServer.init();
         
         STORAGE_BLOCKS = TagKey.create(Registries.BLOCK, Identifier.tryBuild(MODID, "storage_blocks"));
         
@@ -234,44 +206,28 @@ public class LittleTiles {
         TileFilters.init();
     }
     
-    private void reloadListener(AddReloadListenerEvent event) {
-        event.addListener(new SimplePreparableReloadListener<Void>() {
-            @SuppressWarnings("NullableProblems")
-            @Override
-            protected @Nullable Void prepare(@NotNull ResourceManager resourceManager, @NotNull ProfilerFiller profilerFiller) {
-                ItemMultiTiles.reloadExampleStructures(resourceManager);
-                return null;
-            }
-            
-            @Override
-            protected void apply(@Nullable Void object, @NotNull ResourceManager resourceManager, @NotNull ProfilerFiller profilerFiller) {
-                // NO-OP
-            }
-        });
-        
+    /** Makes the inventories of structures (e.g. storages) accessible for hoppers and pipes */
+    private static void registerStorages() {
+        ItemStorage.SIDED.registerForBlockEntity(LittleTiles::findStorage, LittleTilesRegistry.BE_TILES_TYPE.value());
+        ItemStorage.SIDED.registerForBlockEntity(LittleTiles::findStorage, LittleTilesRegistry.BE_TILES_TYPE_RENDERED.value());
     }
     
-    private void registerCapabilities(final RegisterCapabilitiesEvent event) {
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, LittleTilesRegistry.BE_TILES_TYPE.value(), (be, side) -> {
-            List<Container> inventories = new ArrayList<>();
-            for (LittleStructure s : be.loadedStructures()) {
-                var i = s.getInventory();
-                if (i != null)
-                    inventories.add(i);
-            }
-            
-            if (inventories.isEmpty())
-                return null;
-            if (inventories.size() == 1)
-                return new InvWrapper(inventories.getFirst());
-            return new CombinedInvWrapper(inventories.toArray(new IItemHandlerModifiable[inventories.size()]));
-        });
+    @Nullable
+    private static Storage<ItemVariant> findStorage(BETiles be, @Nullable Direction side) {
+        List<Storage<ItemVariant>> storages = new ArrayList<>();
+        for (LittleStructure s : be.loadedStructures()) {
+            Container inventory = s.getInventory();
+            if (inventory != null)
+                storages.add(ContainerStorage.of(inventory, side));
+        }
+        
+        if (storages.isEmpty())
+            return null;
+        return storages.size() == 1 ? storages.getFirst() : new CombinedStorage<>(storages);
     }
     
-    private void serverStarting(final ServerStartingEvent event) {
-        NeoForgeConfig.SERVER.fullBoundingBoxLadders.set(true);
-        
-        event.getServer().getCommands().getDispatcher().register(Commands.literal("lt-tovanilla").executes((x) -> {
+    private static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("lt-tovanilla").executes((x) -> {
             List<BETiles> blocks = new ArrayList<>();
             
             for (ServerLevel level : x.getSource().getServer().getAllLevels())
@@ -300,17 +256,17 @@ public class LittleTiles {
             return 0;
         }));
         
-        event.getServer().getCommands().getDispatcher().register(Commands.literal("lt-export").executes((x) -> {
+        dispatcher.register(Commands.literal("lt-export").executes((x) -> {
             LittleTilesGuiRegistry.EXPORTER.open(x.getSource().getPlayerOrException());
             return 0;
         }));
         
-        event.getServer().getCommands().getDispatcher().register(Commands.literal("lt-import").executes((x) -> {
+        dispatcher.register(Commands.literal("lt-import").executes((x) -> {
             LittleTilesGuiRegistry.IMPORTER.open(x.getSource().getPlayerOrException());
             return 0;
         }));
         
-        /*event.getServer().getCommands().getDispatcher().register(Commands.literal("level").executes((x) -> {
+        /*dispatcher.register(Commands.literal("level").executes((x) -> {
             try {
                 ServerLevel level = x.getSource().getLevel();
                 BlockPos pos = BlockPos.containing(x.getSource().getPosition()).above();
@@ -345,7 +301,7 @@ public class LittleTiles {
             return 0;
         }));*/
         
-        event.getServer().getCommands().getDispatcher().register(Commands.literal("animation").executes((x) -> {
+        dispatcher.register(Commands.literal("animation").executes((x) -> {
             try {
                 ServerLevel level = x.getSource().getLevel();
                 BlockPos pos = BlockPos.containing(x.getSource().getPosition()).above();
@@ -368,7 +324,7 @@ public class LittleTiles {
             return 0;
         }));
         
-        event.getServer().getCommands().getDispatcher().register(Commands.literal("lt-optimize").executes((x) -> {
+        dispatcher.register(Commands.literal("lt-optimize").executes((x) -> {
             int levels = 0;
             int chunks = 0;
             int totalTiles = 0;
@@ -417,7 +373,7 @@ public class LittleTiles {
             return 0;
         }));
         
-        event.getServer().getCommands().getDispatcher().register(Commands.literal("lt-open").then(Commands.argument("position", BlockPosArgument.blockPos()).executes((x) -> {
+        dispatcher.register(Commands.literal("lt-open").then(Commands.argument("position", BlockPosArgument.blockPos()).executes((x) -> {
             List<LittleDoor> doors = new ArrayList<>();
             
             BlockPos pos = BlockPosArgument.getLoadedBlockPos(x, "position");
@@ -487,7 +443,7 @@ public class LittleTiles {
         return doors;
     }
     
-    protected boolean checkStructureName(LittleStructure structure, String[] args) {
+    protected static boolean checkStructureName(LittleStructure structure, String[] args) {
         for (int i = 0; i < args.length; i++)
             if (structure.name != null && structure.name.equalsIgnoreCase(args[i]))
                 return true;

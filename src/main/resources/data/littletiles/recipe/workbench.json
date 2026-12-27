@@ -11,14 +11,8 @@
     ],
     "type": "littletiles:crafting_shaped_premade",
     "key": {
-        "X": {
-            "tag": "minecraft:planks"
-        },
-        "W": {
-            "item": "minecraft:crafting_table"
-        },
-        "L": {
-            "item": "littletiles:wrench"
-        }
+        "X": "#minecraft:planks",
+        "W": "minecraft:crafting_table",
+        "L": "littletiles:wrench"
     }
 }

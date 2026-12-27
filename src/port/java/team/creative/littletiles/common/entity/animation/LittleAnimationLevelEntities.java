@@ -18,8 +18,6 @@ import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.entity.LevelCallback;
 import net.minecraft.world.level.entity.LevelEntityGetter;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 
 public class LittleAnimationLevelEntities implements LevelEntityGetter<Entity> {
     
@@ -35,17 +33,7 @@ public class LittleAnimationLevelEntities implements LevelEntityGetter<Entity> {
         return this.addEntity(entity, false);
     }
     
-    public boolean addNewEntityWithoutEvent(Entity entity) {
-        return this.addEntityWithoutEvent(entity, false);
-    }
-    
     private boolean addEntity(Entity entity, boolean loadedFromDisk) {
-        if (NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(entity, entity.level(), loadedFromDisk)).isCanceled())
-            return false;
-        return addEntityWithoutEvent(entity, loadedFromDisk);
-    }
-    
-    private boolean addEntityWithoutEvent(Entity entity, boolean loadedFromDisk) {
         try {
             this.byUuid.putIfAbsent(entity.getUUID(), entity);
             this.byId.put(entity.getId(), entity);

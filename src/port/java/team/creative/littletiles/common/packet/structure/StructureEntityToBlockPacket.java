@@ -20,7 +20,7 @@ public class StructureEntityToBlockPacket extends LittleEntityPacket<LittleAnima
     @Environment(EnvType.CLIENT)
     public void execute(Player player, LittleAnimationEntity entity) {
         requiresClient(player);
-        LittleLevelTransitionManagerClient.queue(entity.level(), entity);
+        LittleLevelTransitionManagerClient.queue(entity);
     }
     
 }

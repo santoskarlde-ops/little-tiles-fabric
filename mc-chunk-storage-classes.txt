@@ -1,3 +1,0 @@
-net/minecraft/world/level/chunk/storage/SerializableChunkData$ChunkReadException.class
-net/minecraft/world/level/chunk/storage/SerializableChunkData$SectionData.class
-net/minecraft/world/level/chunk/storage/SerializableChunkData.class

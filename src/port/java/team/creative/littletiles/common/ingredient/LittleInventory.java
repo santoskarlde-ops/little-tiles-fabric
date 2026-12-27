@@ -1,5 +1,6 @@
 package team.creative.littletiles.common.ingredient;
 
+import team.creative.littletiles.common.ingredient.ItemHandlerBridge.StackContainerHandler;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -118,10 +119,9 @@ public class LittleInventory implements Iterable<ItemStack> {
             }
         }
         
-        for (int i = 0; i < subInventories.size(); i++)
-            if (subInventories.get(i).addStack(stack, true))
-                return true;
-            
+        if (addStackToSubInventories(stack, true))
+            return true;
+        
         if (onlyMerge)
             return false;
         
@@ -129,17 +129,31 @@ public class LittleInventory implements Iterable<ItemStack> {
             if (get(i).isEmpty()) {
                 if (simulate)
                     cachedInventory.set(i, stack);
-                else
-                    inventory.insertItem(i, stack, false);
+                else if (!inventory.insertItem(i, stack, false).isEmpty())
+                    continue;
                 return true;
             }
         }
         
-        for (int i = 0; i < subInventories.size(); i++)
-            if (subInventories.get(i).addStack(stack, false))
+        return addStackToSubInventories(stack, false);
+    }
+    
+    private boolean addStackToSubInventories(ItemStack stack, boolean onlyMerge) {
+        for (LittleInventory sub : subInventories) {
+            int before = stack.getCount();
+            boolean added = sub.addStack(stack, onlyMerge);
+            if (added || stack.getCount() != before)
+                sub.saveContainer();
+            if (added)
                 return true;
-            
+        }
         return false;
+    }
+    
+    /** Writes the content back if this inventory is stored inside of an item */
+    private void saveContainer() {
+        if (inventory instanceof StackContainerHandler container)
+            container.save();
     }
     
     public void addOrDropStacks(List<ItemStack> stacks) throws NotEnoughSpaceException {
@@ -335,9 +349,10 @@ public class LittleInventory implements Iterable<ItemStack> {
             ((ILittleIngredientInventory) stack.getItem()).setInventory(stack, inventories.get(i), this);
         }
         
-        //for (int i = 0; i < subInventories.size(); i++)
-        //subInventories.get(i).save();
+        for (LittleInventory sub : subInventories)
+            sub.saveInventories();
         
+        saveContainer();
         reloadInventories(true);
     }
     

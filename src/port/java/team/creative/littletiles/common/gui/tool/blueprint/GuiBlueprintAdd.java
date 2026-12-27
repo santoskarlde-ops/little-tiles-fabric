@@ -1,16 +1,14 @@
 package team.creative.littletiles.common.gui.tool.blueprint;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 
-import org.joml.Matrix4f;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
@@ -20,10 +18,10 @@ import net.minecraft.world.item.Item.TooltipContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.api.distmarker.Dist;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
 import team.creative.littletiles.client.gui.GuiClientBlueprintLayers;
+import team.creative.littletiles.client.gui.GuiClientInputs;
 import net.fabricmc.api.Environment;
 import team.creative.creativecore.common.gui.GuiLayer;
 import team.creative.creativecore.common.gui.GuiParent;
@@ -53,8 +51,10 @@ import team.creative.littletiles.server.level.little.FakeServerLevel;
 
 public class GuiBlueprintAdd extends GuiLayer implements GuiAnimationViewerStorage {
     static {
-        if (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT)
+        if (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT) {
             GuiClientBlueprintLayers.registerGuiBlueprintAdd();
+            GuiClientInputs.registerBlueprintAddEntry();
+        }
     }
 
     
@@ -286,12 +286,8 @@ public class GuiBlueprintAdd extends GuiLayer implements GuiAnimationViewerStora
     }
     public void highlightSelected(boolean value) {}
     @Environment(EnvType.CLIENT)
-    public Iterable<AnimationPreview> previewsToRender() {
-        return Collections.EMPTY_LIST;
-    }
-    @Environment(EnvType.CLIENT)
-    public void renderAll(PoseStack pose, Matrix4f projection, Minecraft mc) {
-        renderPreview(pose, projection, current, mc);
+    public void renderAll(PoseStack pose, SubmitNodeCollector collector) {
+        renderPreview(pose, collector, current);
     }
     
     public static class GuiBlueprintAddTreeItem extends GuiTreeItem {

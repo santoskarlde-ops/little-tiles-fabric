@@ -7,10 +7,13 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.network.syncher.SynchedEntityData.Builder;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityReference;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
@@ -18,6 +21,7 @@ import net.minecraft.world.level.Level;
 import team.creative.littletiles.LittleTilesRegistry;
 import team.creative.littletiles.common.grid.LittleGrid;
 import team.creative.littletiles.common.math.vec.LittleVec;
+import team.creative.littletiles.mixin.common.entity.PrimedTntAccessor;
 
 public class PrimedSizedTnt extends PrimedTnt {
     
@@ -43,6 +47,7 @@ public class PrimedSizedTnt extends PrimedTnt {
         this.xo = x;
         this.yo = y;
         this.zo = z;
+        ((PrimedTntAccessor) this).littletiles$setOwner(EntityReference.of(igniter));
         setSize(grid, size);
     }
     
@@ -99,8 +104,14 @@ public class PrimedSizedTnt extends PrimedTnt {
             this.entityData.set(TNTSIZE, encoded);
     }
     
-    protected void explode() {
-        this.level().explode(this, this.getX(), this.getY(0.0625D), this.getZ(), (float) (4.0D * size.getPercentVolume(grid)), Level.ExplosionInteraction.TNT);
+    @Override
+    public void tick() {
+        if (level() instanceof ServerLevel level && getFuse() <= 1) { // The explosion of the super class is private and does not depend on the size
+            discard();
+            if (level.getGameRules().get(GameRules.TNT_EXPLODES))
+                level.explode(this, this.getX(), this.getY(0.0625D), this.getZ(), (float) (4.0D * size.getPercentVolume(grid)), Level.ExplosionInteraction.TNT);
+        } else
+            super.tick();
     }
     
 }

@@ -20,7 +20,6 @@ import team.creative.littletiles.LittleTiles;
 import team.creative.littletiles.LittleTilesRegistry;
 import team.creative.littletiles.client.level.little.LittleClientLevel;
 import team.creative.littletiles.client.render.entity.LittleEntityRenderManager;
-import team.creative.littletiles.client.render.entity.LittleLevelRenderManager;
 import team.creative.littletiles.common.entity.LittleEntity;
 import team.creative.littletiles.common.level.little.LittleChunkSerializer;
 import team.creative.littletiles.common.level.little.LittleSubLevel;
@@ -101,7 +100,7 @@ public class LittleLevelEntity extends LittleEntity<LittleLevelEntityPhysic> {
         }
         setSubLevel(createLevel(), new Vec3d(extraData.getInt("cX").orElse(0), extraData.getInt("cY").orElse(0), extraData.getInt("cZ").orElse(0)));
         
-        ((LittleClientLevel) subLevel).renderManager = new LittleLevelRenderManager(this);
+        ((LittleClientLevel) subLevel).renderManager = new LittleEntityRenderManager(this);
         physic.load(extraData.getCompound("physic").orElse(new CompoundTag()));
     }
     

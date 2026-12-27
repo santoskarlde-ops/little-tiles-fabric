@@ -13,6 +13,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.redstone.Orientation;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import team.creative.creativecore.common.util.math.base.Facing;
 import team.creative.littletiles.LittleTilesRegistry;
 import team.creative.littletiles.common.block.mc.BlockSignalConverter;
@@ -36,6 +38,21 @@ public class BESignalConverter extends BlockEntity implements ISignalStructureCo
     
     public BESignalConverter(BlockPos pos, BlockState state) {
         super(LittleTilesRegistry.BE_SIGNALCONVERTER_TYPE.get(), pos, state);
+    }
+    
+    // without this the converter outputs nothing after loading until one of its inputs changes again
+    @Override
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        output.putInt("signal", inputSignalState.number());
+        output.putInt("redstone", inputRedstoneState.number());
+    }
+    
+    @Override
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        inputSignalState = SignalState.create(4).load(input.getIntOr("signal", 0));
+        inputRedstoneState = SignalState.create(4).load(input.getIntOr("redstone", 0));
     }
     
     public boolean canConnectRedstone(BlockState state, BlockGetter level, BlockPos pos, @Nullable Facing side) {
@@ -116,6 +133,7 @@ public class BESignalConverter extends BlockEntity implements ISignalStructureCo
     public void updateState(SignalState state) {
         if (!state.equals(inputSignalState)) {
             inputSignalState = inputSignalState.overwrite(state);
+            setChanged();
             changed();
         }
     }
@@ -144,6 +162,7 @@ public class BESignalConverter extends BlockEntity implements ISignalStructureCo
     public void overwriteState(SignalState state) throws CorruptedConnectionException, NotYetConnectedException {
         inputRedstoneState = inputRedstoneState.overwrite(state);
         inputRedstoneState.shrinkTo(4);
+        setChanged();
     }
     
     @Override
@@ -165,6 +184,7 @@ public class BESignalConverter extends BlockEntity implements ISignalStructureCo
         SignalState newLevel = SignalState.of(level);
         if (!inputRedstoneState.equals(newLevel)) {
             inputRedstoneState = inputRedstoneState.overwrite(newLevel);
+            setChanged();
             changed();
             findNetwork().update();
         }

@@ -1,0 +1,6 @@
+{
+    "model": {
+        "type": "littletiles:premade",
+        "base": "littletiles:item/premade"
+    }
+}

@@ -1,0 +1,2 @@
+{"schemaVersion":1,"id":"lttest","version":"1.0.0","name":"LittleTiles test","environment":"client",
+ "entrypoints":{"fabric-client-gametest":["lttest.SaveTest","lttest.TilesTest","lttest.SurvivalIngredientTest","lttest.EventsTest","lttest.RenderTest","lttest.DataTest","lttest.StructureTest","lttest.DedicatedServerTest"]},"depends":{"littletiles":"*"}}

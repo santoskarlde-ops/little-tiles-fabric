@@ -2,7 +2,7 @@ package team.creative.littletiles.common.math.measure;
 
 import java.util.List;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.nbt.CompoundTag;
@@ -88,7 +88,7 @@ public class LittleMeasurementLine extends LittleMeasurementSimple {
     }
     
     @Override
-    public void build(PreviewRenderer renderer, PoseStack pose, BufferBuilder builder) {
+    public void build(PreviewRenderer renderer, PoseStack pose, VertexConsumer builder) {
         Vec3f normal = new Vec3f();
         LineNormals.set(normal, (float) start.x, (float) start.y, (float) start.z, (float) end.x, (float) end.y, (float) end.z);
         builder.addVertex(pose.last().pose(), (float) start.x, (float) start.y, (float) start.z).setColor(color).setNormal(pose.last(), normal.x, normal.y, normal.z);

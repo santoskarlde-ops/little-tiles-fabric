@@ -1,23 +1,20 @@
 package team.creative.littletiles.client.tool.shaper;
 
-import net.minecraft.client.Minecraft;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-import org.spongepowered.include.com.google.common.base.Objects;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.util.Util;
 import net.minecraft.client.KeyMapping;
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -30,6 +27,7 @@ import team.creative.littletiles.LittleTilesRegistry;
 import team.creative.littletiles.api.common.tool.ILittleShaper;
 import team.creative.littletiles.client.LittleTilesClient;
 import team.creative.littletiles.client.action.LittleActionHandlerClient;
+import team.creative.littletiles.client.render.overlay.PreviewMesh;
 import team.creative.littletiles.client.render.overlay.PreviewRenderer;
 import team.creative.littletiles.client.render.overlay.PreviewRenderer.BoxRenderResult;
 import team.creative.littletiles.client.tool.LittleTool;
@@ -82,14 +80,7 @@ public class LittleToolShaper extends LittleTool {
     
     protected void removeCache() {
         built = false;
-        if (worker != null)
-            worker.whenComplete((x, y) -> {
-                if (x != null)
-                    x.close();
-            }); // Make sure the buffers are closed either way
         worker = null;
-        if (builtResult != null)
-            builtResult.close();
         builtResult = null;
         builtShape = null;
     }
@@ -127,10 +118,7 @@ public class LittleToolShaper extends LittleTool {
         this.builtSelection = sel;
         this.builtLines = lines;
         worker = CompletableFuture.supplyAsync(() -> {
-            var boxes = shape.build(sel, config);
-            if (!boxes.isEmpty())
-                return renderer.buildBoxes(PreviewRenderer.EMPTY, boxes, lines);
-            return new BoxRenderResult(boxes, boxes.pos, null, null);
+            return renderer.buildBoxes(shape.build(sel, config), lines);
         }, Util.backgroundExecutor());
     }
     
@@ -151,7 +139,7 @@ public class LittleToolShaper extends LittleTool {
             placeLevel = renderer.blockHitLevel();
         } else {
             var newContext = renderer.blockHitContext();
-            if (!Objects.equal(context, newContext)) {
+            if (!Objects.equals(context, newContext)) {
                 // Transform block position to existing context
                 Vec3 newLocation = context.toFakeWorld(newContext.toRealWorld(blockHit.getLocation()));
                 BlockPos blockPos = BlockPos.containing(newLocation);
@@ -175,8 +163,6 @@ public class LittleToolShaper extends LittleTool {
             if (shaper.hasShape(player, stack) && (last != null || marked))
                 buildCache(renderer, placeLevel, shape, grid, shapeConfig, lines, shaper.previewInside(player, stack));
             else {
-                if (builtResult != null)
-                    builtResult.close();
                 builtResult = null;
                 builtShape = null;
                 builtShapeConfig = null;
@@ -254,10 +240,7 @@ public class LittleToolShaper extends LittleTool {
     public BoxRenderResult getShapeResult() {
         if (worker != null) {
             try {
-                var temp = worker.get(10, TimeUnit.MILLISECONDS);
-                if (builtResult != null)
-                    builtResult.close();
-                builtResult = temp;
+                builtResult = worker.get(10, TimeUnit.MILLISECONDS);
                 worker = null;
             } catch (InterruptedException | ExecutionException e) {
                 worker = null;
@@ -271,29 +254,18 @@ public class LittleToolShaper extends LittleTool {
         if (marked && lines)
             renderer.renderPositions(pose, context, positions.getFirst().getPos(), cam, positions, x -> markedPosition == x);
         
-        if (builtLines != lines || !built)
+        if (builtLines != lines || !built || builtSelection == null || context == null)
             return;
         
         var result = getShapeResult();
-        MeshData mesh;
-        BlockPos pos;
-        
-        if (result != null && result.data() != null) {
-            mesh = result.data();
-            pos = result.pos();
-        } else {
+        if (result != null && !result.data().isEmpty())
+            renderer.renderBoxes(context, cam, result.pos(), lines, result.data());
+        else {
             var selection = builtSelection;
-            var builder = renderer.createTesselatorBuilder(lines);
-            renderer.buildBox(pose, selection.overallBox.getRenderingBox(selection.grid), builder, 255, lines);
-            mesh = builder.build();
-            pos = selection.pos;
+            PreviewMesh mesh = new PreviewMesh();
+            renderer.buildBox(PreviewRenderer.EMPTY, selection.overallBox.getRenderingBox(selection.grid), mesh, 255, lines);
+            renderer.renderBoxes(context, cam, selection.pos, lines, mesh);
         }
-        
-        if (mesh != null)
-            renderer.renderBoxes(context, cam, pos, lines, mesh, null);
-        
-        RenderSystem.setShaderColor(1, 1, 1, 1);
-        RenderSystem.applyModelViewMatrix();
     }
     
     @Override
@@ -327,6 +299,8 @@ public class LittleToolShaper extends LittleTool {
     @Override
     public List<LittleMeasurement> measurements() {
         var selection = builtSelection;
+        if (selection == null)
+            return null;
         return Arrays.asList(new LittleMeasurementSimpleBox(new LittleBoxAbsolute(selection.pos, selection.getOverallBox(), selection.grid)));
     }
     

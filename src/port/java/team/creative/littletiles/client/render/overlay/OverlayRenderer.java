@@ -34,6 +34,7 @@ import team.creative.creativecore.common.gui.GuiParent;
 import team.creative.creativecore.common.gui.integration.IGuiIntegratedParent;
 import team.creative.creativecore.client.gui.integration.ScreenEventListener;
 import team.creative.creativecore.common.gui.style.ControlFormatting;
+import team.creative.creativecore.common.gui.style.GuiStyle;
 import team.creative.creativecore.common.network.CreativePacket;
 import team.creative.creativecore.common.util.math.vec.Vec2d;
 import team.creative.creativecore.common.util.math.vec.Vec3d;
@@ -101,6 +102,8 @@ public class OverlayRenderer implements IGuiClientIntegratedParent, LevelAwareHa
         Font font = MC.font;
         if (player != null && !MC.gui.hud.isHidden()) {
             if (!doneInit) {
+                // The layer is created before the styles can be loaded
+                ((GuiClientLayer) transparentLayer.dist()).style = GuiStyle.getStyle(transparentLayer.name);
                 transparentLayer.init();
                 doneInit = true;
             }
@@ -144,7 +147,7 @@ public class OverlayRenderer implements IGuiClientIntegratedParent, LevelAwareHa
                         int k = font.width(s);
                         int i1 = 2 + y;
                         graphics.fill(1, i1 - 1, 2 + k + 1, i1 + font.lineHeight - 1, -1873784752);
-                        graphics.text(font, s, 2, i1, 14737632);
+                        graphics.text(font, s, 2, i1, 0xFFE0E0E0);
                     }
                 }
             }
@@ -228,6 +231,8 @@ public class OverlayRenderer implements IGuiClientIntegratedParent, LevelAwareHa
     
     private static class GuiClientOverlayLayer extends GuiClientLayer {
         GuiClientOverlayLayer(OverlayGuiLayer layer) { super(layer); }
+        /** The overlay is created at client init, before any style is loaded, so the one of the constructor would stay null. */
+        @Override public GuiStyle getStyle() { return GuiStyle.getStyle(control.name); }
         @Override public ControlFormatting getControlFormatting() { return ControlFormatting.TRANSPARENT; }
         @Override public boolean hasGrayBackground() { return false; }
         @Override public boolean isExpandableX() { return true; }

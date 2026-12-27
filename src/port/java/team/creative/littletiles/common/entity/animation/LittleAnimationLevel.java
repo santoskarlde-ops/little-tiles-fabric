@@ -50,8 +50,6 @@ import net.minecraft.world.ticks.LevelTickAccess;
 import net.neoforged.api.distmarker.Dist;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import team.creative.creativecore.common.util.math.matrix.IVecOrigin;
 import team.creative.creativecore.common.util.math.vec.Vec3d;
 import team.creative.creativecore.common.util.type.itr.FilterIterator;
@@ -138,8 +136,8 @@ public class LittleAnimationLevel extends Level implements LittleSubLevel, Itera
         if (blockstate != state) {
             this.setBlock(pos, state, 19);
             Player player = Minecraft.getInstance().player;
-            if (player.isColliding(pos, state))
-                player.snapTo(vec.x, vec.y, vec.z);
+            if (vec != null && player.isColliding(pos, state)) // Is null if the player has been teleported in the meantime
+                player.absSnapTo(vec.x, vec.y, vec.z);
         }
         
     }
@@ -467,10 +465,8 @@ public class LittleAnimationLevel extends Level implements LittleSubLevel, Itera
     }
     
     public void addFreshEntityFromPacket(Entity entity) {
-        if (NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(entity, this)).isCanceled())
-            return;
         removeEntityById(entity.getId(), Entity.RemovalReason.DISCARDED);
-        entities.addNewEntityWithoutEvent(entity);
+        entities.addNewEntity(entity);
     }
     
     @Override

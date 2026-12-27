@@ -106,7 +106,7 @@ public class GuiBlueprintSelection extends GuiConfigure {
         SelectionComponent component = SelectionComponent.getOrDefault(stack);
         GuiComboBox<SelectionMode> box = new GuiComboBox<>(this, "selection_mode", new TextMapBuilder<SelectionMode>().addEntrySet(SelectionMode.REGISTRY.entrySet(), x -> x.getValue()
                 .getTranslation()));
-        box.select(component.mode);
+        box.selectSilent(component.mode);
         add(box.setExpandableX());
         
         result = component.mode.scan(getPlayer().level(), stack, component);

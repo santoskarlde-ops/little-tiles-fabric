@@ -12,11 +12,7 @@
     ],
     "type": "littletiles:crafting_shaped_premade",
     "key": {
-        "R": {
-            "item": "minecraft:redstone_block"
-        },
-        "C": {
-            "item": "minecraft:black_concrete"
-        }
+        "R": "minecraft:redstone_block",
+        "C": "minecraft:black_concrete"
     }
 }

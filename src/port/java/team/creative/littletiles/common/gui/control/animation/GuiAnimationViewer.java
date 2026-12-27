@@ -1,34 +1,28 @@
 package team.creative.littletiles.common.gui.control.animation;
 
-import team.creative.creativecore.common.gui.IGuiParent;
-import team.creative.littletiles.client.gui.GuiClientCompat;
-import org.joml.Matrix4f;
 import org.joml.Vector3f;
-import org.lwjgl.opengl.GL11;
 
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.math.Axis;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.Options;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
-import net.neoforged.api.distmarker.Dist;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.neoforged.neoforge.client.ClientHooks;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
+import net.minecraft.client.input.KeyEvent;
 import team.creative.creativecore.common.gui.GuiControl;
-import team.creative.creativecore.common.gui.style.ControlFormatting;
-import team.creative.creativecore.common.util.math.geo.Rect;
+import team.creative.creativecore.common.gui.IGuiParent;
 import team.creative.creativecore.common.util.math.vec.SmoothValue;
 import team.creative.creativecore.common.util.math.vec.Vec3d;
+import team.creative.littletiles.client.gui.GuiClientAnimationViewer;
+import team.creative.littletiles.client.gui.GuiClientCompat;
 
 public class GuiAnimationViewer extends GuiControl {
+    static {
+        if (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT)
+            GuiClientAnimationViewer.register();
+    }
     
     public SmoothValue offX = new SmoothValue(200);
     public SmoothValue offY = new SmoothValue(200);
@@ -56,9 +50,6 @@ public class GuiAnimationViewer extends GuiControl {
     public GuiAnimationViewer(IGuiParent parent, String name, GuiAnimationViewerStorage storage) {
         super(parent, name);
         this.storage = storage;
-    }
-    public ControlFormatting getControlFormatting() {
-        return ControlFormatting.NESTED_NO_PADDING;
     }
     public void mouseMoved(double x, double y) {
         if (grabMode == ViewerDragMode.NONE)
@@ -102,9 +93,6 @@ public class GuiAnimationViewer extends GuiControl {
         initialized = false;
     }
     
-    public static Matrix4f getProjectionMatrix(Minecraft mc, double fov, float width, float height) {
-        return new Matrix4f().perspective((float) (fov * Math.PI / 180F), width / height, 0.05F, mc.gameRenderer.getDepthFar());
-    }
     public boolean keyPressed(KeyEvent event) {
         Options options = Minecraft.getInstance().options;
         if (options.keyUp.matches(event))
@@ -147,18 +135,15 @@ public class GuiAnimationViewer extends GuiControl {
         rotZ.set(0);
         initialized = false;
     }
+    
+    /** Updates everything that changes over time, has to be called once per frame. */
     @Environment(EnvType.CLIENT)
-    protected void renderContent(GuiGraphicsExtractor graphics, Rect controlRect, Rect realRect, double controlScale, int mouseX, int mouseY) {
-        if (!storage.isReady())
-            return;
-        
+    public void updateView() {
         if (!initialized) {
             resetView();
             projection.init(this);
             initialized = true;
         }
-        Minecraft mc = Minecraft.getInstance();
-        Window window = mc.getWindow();
         
         rotX.tick();
         rotY.tick();
@@ -168,8 +153,9 @@ public class GuiAnimationViewer extends GuiControl {
         offY.tick();
         offZ.tick();
         
+        Minecraft mc = Minecraft.getInstance();
         float amount = mc.getDeltaTracker().getGameTimeDeltaTicks() * 2;
-        if (Minecraft.getInstance().hasControlDown())
+        if (mc.hasControlDown())
             amount *= 4;
         if (forward)
             projection.forward(amount, this);
@@ -183,56 +169,16 @@ public class GuiAnimationViewer extends GuiControl {
             projection.up(amount, this);
         if (down)
             projection.up(-amount, this);
-        
-        var view = RenderSystem.getModelViewStack();
-        view.pushMatrix();
-        view.identity();
-        RenderSystem.applyModelViewMatrix();
-        
-        PoseStack pose = new PoseStack();
-        
-        RenderSystem.setShaderColor(1, 1, 1, 1);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        
-        double scale = window.getGuiScale();
-        int height = (int) (realRect.getHeight() * scale);
-        RenderSystem.viewport((int) (realRect.minX * scale), (int) (window.getHeight() - realRect.minY * scale - height), (int) (realRect.getWidth() * scale), height);
-        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
-        Matrix4f projection = getProjectionMatrix(mc, 70, GuiClientCompat.rect(this).getContentWidth(), GuiClientCompat.rect(this).getContentHeight());
-        RenderSystem.setProjectionMatrix(projection, VertexSorting.DISTANCE_TO_ORIGIN);
-        
-        RenderSystem.enableDepthTest();
-        
-        Vec3d center = storage.center();
-        this.projection.prepareRendering(pose, center, this);
-        
-        storage.renderAll(pose, projection, mc);
-        
-        RenderSystem.viewport(0, 0, window.getWidth(), window.getHeight());
-        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
-        
-        RenderSystem.setProjectionMatrix(new Matrix4f().ortho(0.0F, (float) (window.getWidth() / window.getGuiScale()), (float) (window.getHeight() / window.getGuiScale()), 0.0F,
-            1000.0F, ClientHooks.getGuiFarPlane()), VertexSorting.ORTHOGRAPHIC_Z);
-        
-        Lighting.setupFor3DItems();
-        RenderSystem.disableDepthTest();
-        view.popMatrix();
-        RenderSystem.applyModelViewMatrix();
     }
+    
     @Environment(EnvType.CLIENT)
-    protected void renderContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {}
+    public void setupView(PoseStack pose) {
+        projection.prepareRendering(pose, storage.center(), this);
+    }
+    
     public void closed() {}
     public void init() {}
     public void tick() {}
-    public void flowX(int width, int preferred) {}
-    public void flowY(int width, int height, int preferred) {}
-    protected int preferredWidth(int availableWidth) {
-        return 10;
-    }
-    protected int preferredHeight(int width, int availableHeight) {
-        return 10;
-    }
     
     protected static enum ViewerDragMode {
         

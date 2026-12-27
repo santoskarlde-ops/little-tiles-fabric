@@ -7,6 +7,7 @@ import java.util.List;
 
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
@@ -18,7 +19,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
-import net.neoforged.api.distmarker.Dist;
 import team.creative.creativecore.common.gui.GuiLayer;
 import team.creative.creativecore.common.gui.GuiParent;
 import team.creative.creativecore.common.gui.control.inventory.GuiInventoryGrid;
@@ -30,7 +30,6 @@ import team.creative.creativecore.common.gui.control.simple.GuiProgressbar;
 import team.creative.creativecore.common.gui.control.simple.GuiShowItem;
 import team.creative.creativecore.common.gui.event.GuiControlChangedEvent;
 import team.creative.creativecore.common.gui.flow.GuiFlow;
-import team.creative.creativecore.common.gui.style.ControlFormatting;
 import team.creative.creativecore.common.gui.style.GuiStyle;
 import team.creative.creativecore.common.gui.style.display.DisplayColor;
 import team.creative.creativecore.common.gui.style.display.StyleDisplay;
@@ -39,6 +38,7 @@ import team.creative.creativecore.common.util.mc.ColorUtils;
 import team.creative.creativecore.common.util.mc.PlayerUtils;
 import team.creative.creativecore.common.util.text.TextBuilder;
 import team.creative.creativecore.common.util.type.list.Pair;
+import team.creative.littletiles.client.gui.GuiClientInputs;
 import team.creative.littletiles.common.recipe.BlankOMaticRecipeRegistry;
 import team.creative.littletiles.common.recipe.BlankOMaticRecipeRegistry.BleachRecipe;
 import team.creative.littletiles.common.structure.type.premade.LittleBlankOMatic;
@@ -204,9 +204,6 @@ public class GuiBlankOMatic extends GuiLayer {
         public GuiVariantSelector(IGuiParent parent, String name) {
             super(parent, name, GuiFlow.FIT_X);
         }
-        public ControlFormatting getControlFormatting() {
-            return ControlFormatting.TRANSPARENT;
-        }
         
         public BleachRecipe getSelectedRecipe() {
             if (selected >= 0 && selected < states.size())
@@ -252,6 +249,10 @@ public class GuiBlankOMatic extends GuiLayer {
     }
     
     public static class GuiSlotControlSelect extends GuiSlotViewer {
+        static {
+            if (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT)
+                GuiClientInputs.registerSlotSelect();
+        }
         
         public final GuiVariantSelector selector;
         public final int index;

@@ -1,32 +1,23 @@
 package team.creative.littletiles.client.render.block;
 
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Consumer;
+import java.util.ArrayList;
+import java.util.List;
 
 import javax.annotation.Nullable;
 
-import it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap;
-import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
-import net.minecraft.world.phys.AABB;
-import net.neoforged.api.distmarker.Dist;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import team.creative.creativecore.client.render.face.RenderBoxFace;
 import team.creative.creativecore.client.render.face.RenderBoxFaceSpecial;
 import team.creative.creativecore.common.util.math.base.Facing;
-import team.creative.creativecore.common.util.type.map.ChunkLayerMap;
-import team.creative.creativecore.common.util.type.map.ChunkLayerMapList;
-import team.creative.littletiles.client.render.cache.AdditionalBufferReceiver;
-import team.creative.littletiles.client.render.cache.BlockBufferCache;
-import team.creative.littletiles.client.render.cache.IBlockBufferCache;
-import team.creative.littletiles.client.render.cache.buffer.BufferCache;
-import team.creative.littletiles.client.render.cache.build.RenderingBlockContext;
-import team.creative.littletiles.client.render.cache.build.RenderingThread;
+import team.creative.creativecore.common.util.mc.ColorUtils;
 import team.creative.littletiles.client.render.tile.LittleRenderBox;
 import team.creative.littletiles.common.block.entity.BETiles;
 import team.creative.littletiles.common.block.little.tile.LittleTile;
 import team.creative.littletiles.common.block.little.tile.parent.IParentCollection;
-import team.creative.littletiles.common.block.little.tile.parent.IStructureParentCollection;
 import team.creative.littletiles.common.math.box.LittleBox;
 import team.creative.littletiles.common.math.face.LittleFace;
 import team.creative.littletiles.common.math.face.LittleFaceState;
@@ -36,27 +27,21 @@ import team.creative.littletiles.common.structure.attribute.LittleStructureAttri
 import team.creative.littletiles.common.structure.exception.CorruptedConnectionException;
 import team.creative.littletiles.common.structure.exception.NotYetConnectedException;
 
+/** Client side of a tiles block entity. Only used on the main thread, meshing threads work with the list returned by {@link #getRenderData()}. */
 @Environment(EnvType.CLIENT)
 public class BERenderManager {
     
     private BETiles be;
     
-    private volatile AtomicInteger blocked = new AtomicInteger(0);
-    private volatile byte requestedIndex = -1;
-    private int renderState = -1;
-    
-    private volatile boolean queued = false;
-    private boolean eraseBoxCache = false;
-    
-    public boolean hasLightChanged = false;
-    private boolean neighbourChanged = false;
-    
     private double cachedRenderDistance = 0;
     private AABB cachedRenderBoundingBox = null;
-    private boolean requireRenderingBoundingBoxUpdate = false;
     
-    private final BlockBufferCache bufferCache = new BlockBufferCache();
-    private Int2ObjectMap<ChunkLayerMapList<LittleRenderBox>> boxCache = null;
+    /** never modified once it has been handed out */
+    private List<LittleRenderBox> boxes = null;
+    /** replaced with every change, tells neighbours that the tiles are not the same anymore */
+    private Object version = new Object();
+    /** the block state or tiles version of each neighbour at the time the faces have been calculated */
+    private final Object[] neighbours = new Object[Facing.VALUES.length];
     
     public BERenderManager(BETiles be) {
         this.be = be;
@@ -66,54 +51,31 @@ public class BERenderManager {
         this.be = be;
     }
     
-    public boolean isInQueue() {
-        return queued;
-    }
-    
-    public boolean isInQueueOrBeforeBuilding() {
-        return queued || renderState == -1;
-    }
-    
-    public int renderState() {
-        return renderState;
-    }
-    
-    public void sectionUpdate(long pos) {
-        synchronized (this) {
-            boolean doesNeedUpdate = neighbourChanged || hasLightChanged || requestedIndex == -1;
-            if (renderState != RenderingThread.CURRENT_RENDERING_INDEX) {
-                eraseBoxCache = true;
-                doesNeedUpdate = true;
-                setBuffersEmpty();
-            }
-            
-            hasLightChanged = false;
-            
-            if (doesNeedUpdate)
-                queue(eraseBoxCache, true, pos);
-        }
-    }
-    
-    public boolean isBlocked() {
-        return blocked.get() > 0;
-    }
-    
-    public boolean getAndSetBlocked() {
-        return blocked.getAndIncrement() > 0;
-    }
-    
-    public void unsetBlocked() {
-        blocked.decrementAndGet();
-    }
-    
     public void tilesChanged() {
-        requireRenderingBoundingBoxUpdate = true;
+        version = new Object();
+        boxes = null;
+        cachedRenderBoundingBox = null;
         cachedRenderDistance = 0;
-        queue(true, false, 0);
+        markSectionDirty();
+    }
+    
+    public void onNeighbourChanged() {
+        boxes = null;
+        markSectionDirty();
+    }
+    
+    private void markSectionDirty() {
+        if (be.getLevel() != null)
+            be.getLevel().sendBlockUpdated(be.getBlockPos(), be.getBlockState(), be.getBlockState(), 3);
     }
     
     public void markRenderBoundingBoxDirty() {
-        requireRenderingBoundingBoxUpdate = true;
+        cachedRenderBoundingBox = null;
+    }
+    
+    public void chunkUnload() {
+        boxes = null;
+        cachedRenderBoundingBox = null;
     }
     
     public double getMaxRenderDistance() {
@@ -127,226 +89,108 @@ public class BERenderManager {
     }
     
     public AABB getRenderBoundingBox() {
-        if (requireRenderingBoundingBoxUpdate || cachedRenderBoundingBox == null) {
-            double minX = Double.MAX_VALUE;
-            double minY = Double.MAX_VALUE;
-            double minZ = Double.MAX_VALUE;
-            double maxX = -Double.MAX_VALUE;
-            double maxY = -Double.MAX_VALUE;
-            double maxZ = -Double.MAX_VALUE;
-            boolean found = false;
+        if (cachedRenderBoundingBox == null) {
             for (LittleStructure structure : be.rendering()) {
                 AABB box = structure.getRenderBoundingBox();
                 if (box == null)
                     continue;
                 box = box.move(be.getBlockPos());
-                minX = Math.min(box.minX, minX);
-                minY = Math.min(box.minY, minY);
-                minZ = Math.min(box.minZ, minZ);
-                maxX = Math.max(box.maxX, maxX);
-                maxY = Math.max(box.maxY, maxY);
-                maxZ = Math.max(box.maxZ, maxZ);
-                found = true;
+                cachedRenderBoundingBox = cachedRenderBoundingBox == null ? box : cachedRenderBoundingBox.minmax(box);
             }
-            if (found)
-                cachedRenderBoundingBox = new AABB(minX, minY, minZ, maxX, maxY, maxZ);
-            else
+            if (cachedRenderBoundingBox == null)
                 cachedRenderBoundingBox = new AABB(be.getBlockPos());
-            
-            requireRenderingBoundingBoxUpdate = false;
         }
         return cachedRenderBoundingBox;
     }
     
-    public void onNeighbourChanged() {
-        neighbourChanged = true;
-        queue(false, false, 0);
-    }
-    
-    public void queue(boolean eraseBoxCache, boolean hasPos, long pos) {
-        synchronized (this) {
-            requestedIndex++;
-            
-            this.eraseBoxCache |= eraseBoxCache;
-            
-            if (!queued && RenderingThread.queue(be, hasPos, pos))
-                queued = true;
-        }
-    }
-    
-    public int startBuildingCache() {
-        synchronized (this) {
-            if (eraseBoxCache) {
-                boxCache = null;
-                eraseBoxCache = false;
+    /** shortcut: the boxes of a block are calculated on the main thread, move it to the meshing threads if loading areas with very detailed blocks stutters */
+    public List<LittleRenderBox> getRenderData() {
+        // A section is always rebuilt if a block next to it changes, therefore this is the only place which has to look for changed neighbours
+        for (Facing facing : Facing.VALUES) {
+            Object neighbour = getNeighbour(facing);
+            Object previous = neighbours[facing.ordinal()];
+            neighbours[facing.ordinal()] = neighbour;
+            if (previous != null && previous != neighbour) {
+                be.updateNeighbour(facing);
+                boxes = null;
             }
-            blocked.incrementAndGet();
-            return requestedIndex;
         }
         
-    }
-    
-    public boolean finishBuildingCache(int index, ChunkLayerMap<BufferCache> buffers, int renderState, boolean force) {
-        synchronized (this) {
-            this.renderState = renderState;
-            boolean done = force || (index == requestedIndex && this.renderState == renderState);
-            if (done)
-                queued = false;
-            this.hasLightChanged = false;
-            bufferCache.setBuffers(buffers);
-            return done;
-        }
-    }
-    
-    public void resetRenderingState() {
-        queued = false;
-        requestedIndex = -1;
-    }
-    
-    public void eraseBoxCache() {
-        boxCache = null;
-    }
-    
-    public void chunkUnload() {
-        synchronized (this) {
-            bufferCache.setEmpty();
-            boxCache = null;
-            cachedRenderBoundingBox = null;
-        }
-    }
-    
-    public IBlockBufferCache buffers() {
-        return bufferCache;
-    }
-    
-    /** This method has to be called before block receives update and has possibly rendered. Otherwise problems will occur. If not sure rather use {@link BERenderManager.additionalBuffers()} */
-    public void additionalBuffers(Consumer<AdditionalBufferReceiver> consumer) {
-        bufferCache.executeAdditional(consumer);
-    }
-    
-    public void setBuffersEmpty() {
-        bufferCache.setEmpty();
-    }
-    
-    public boolean hasAdditionalBuffers() {
-        return bufferCache.hasAdditional();
-    }
-    
-    public void clearAdditional() {
-        bufferCache.clearAdditional();
-    }
-    
-    public void beforeBuilding(RenderingBlockContext context) {
-        if (neighbourChanged) {
-            neighbourChanged = false;
-            
-            if (boxCache != null)
-                for (ChunkLayerMapList<LittleRenderBox> map : boxCache.values())
-                    for (LittleRenderBox cube : map)
-                        for (int k = 0; k < Facing.VALUES.length; k++) {
-                            Facing facing = Facing.VALUES[k];
-                            if (cube.box == null)
-                                continue;
-                            LittleFaceState state = cube.box.getFaceState(facing);
-                            
-                            if (state.outside())
-                                calculateFaces(facing, state, context, (LittleTile) cube.customData, cube.box, cube, true);
-                        }
-                    
-        }
-    }
-    
-    private void calculateFaces(Facing facing, LittleFaceState state, RenderingBlockContext context, @Nullable LittleTile tile, LittleBox box, LittleRenderBox cube,
-            boolean recheck) {
+        if (boxes != null)
+            return boxes;
         
-        LittleFace face = null;
-        if (recheck) {
-            face = cube.box.generateFace(be.getGrid(), facing);
-            
-            if (face == null) {
-                cube.setFace(facing, RenderBoxFace.NOT_RENDER);
-                return;
-            }
-            
-            state = face.calculateOutsideClient(tile, context);
-        } else if (state.outside())
-            cube.customData = tile;
-        
-        if (state.coveredFully()) {
-            cube.setFace(facing, RenderBoxFace.NOT_RENDER);
-            return;
-        }
-        
-        if (tile != null && tile.isTranslucent() && state.partially()) {
-            if (face == null)
-                face = cube.box.generateFace(be.getGrid(), facing);
-            if (face == null)
-                cube.setFace(facing, RenderBoxFace.NOT_RENDER);
-            else {
-                BETiles toCheck = be;
-                if (state.outside()) {
-                    toCheck = context.getNeighbour(facing);
-                    if (!recheck) // Prevent moving it twice, because face.calculateOutsideClient(tile, context) does move it already
-                        face.move(facing);
-                }
-                if (toCheck != null && toCheck.shouldFaceBeRendered(face, tile))
-                    cube.setFace(facing, new RenderBoxFaceSpecial(face.generateFans(), (float) face.grid.pixelLength));
-                else
-                    cube.setFace(facing, RenderBoxFace.NOT_RENDER);
-            }
-        } else
-            cube.setFace(facing, RenderBoxFace.RENDER);
+        List<LittleRenderBox> result = new ArrayList<>();
+        if (collectBoxes(result))
+            boxes = result;
+        return result;
     }
     
-    public Int2ObjectMap<ChunkLayerMapList<LittleRenderBox>> cachedBoxes() {
-        return boxCache;
+    private Object getNeighbour(Facing facing) {
+        Level level = be.getLevel();
+        BlockPos pos = be.getBlockPos().relative(facing.toVanilla());
+        if (level.getBlockEntity(pos) instanceof BETiles neighbour && neighbour.render != null)
+            return neighbour.render.version;
+        return level.getBlockState(pos);
     }
     
-    public Int2ObjectMap<ChunkLayerMapList<LittleRenderBox>> getRenderingBoxes(RenderingBlockContext context) {
-        if (boxCache != null)
-            return boxCache;
-        
-        boxCache = new Int2ObjectArrayMap<>();
+    /** @return false if a structure is not loaded completely, the result must not be cached then */
+    private boolean collectBoxes(List<LittleRenderBox> boxes) {
+        boolean complete = true;
         LittleServerFace serverFace = new LittleServerFace(be);
-        
         for (IParentCollection parent : be.groups()) {
-            ChunkLayerMapList<LittleRenderBox> boxes = new ChunkLayerMapList<>();
-            
-            boxes.consumeEachLayer((layer, list) -> {
-                for (LittleTile tile : parent) {
-                    if (!tile.canRenderInLayer(layer))
+            for (LittleTile tile : parent) {
+                if (ColorUtils.isInvisible(tile.color))
+                    continue;
+                
+                for (LittleBox box : tile) {
+                    box.hasOrCreateFaceState(parent, tile, serverFace);
+                    
+                    LittleRenderBox cube = parent.getRenderingBox(tile, box, null);
+                    if (cube == null)
                         continue;
                     
-                    for (LittleBox box : tile) {
-                        box.hasOrCreateFaceState(parent, tile, serverFace);
-                        
-                        LittleRenderBox cube = parent.getRenderingBox(tile, box, layer);
-                        if (cube == null)
-                            continue;
-                        
-                        // Check for sides which does not need to be rendered
-                        for (int k = 0; k < Facing.VALUES.length; k++)
-                            calculateFaces(Facing.VALUES[k], cube.box.getFaceState(Facing.VALUES[k]), context, tile, box, cube, false);
-                        
-                        list.add(cube);
-                    }
-                    
+                    for (Facing facing : Facing.VALUES)
+                        cube.setFace(facing, calculateFace(facing, box.getFaceState(facing), tile, box));
+                    boxes.add(cube);
                 }
-            });
+            }
             
-            if (LittleStructureAttribute.extraRendering(parent.getAttribute())) {
+            if (LittleStructureAttribute.extraRendering(parent.getAttribute()))
                 try {
                     LittleStructure structure = parent.getStructure();
                     structure.checkConnections();
                     structure.getRenderingBoxes(be.getBlockPos(), boxes);
-                } catch (CorruptedConnectionException | NotYetConnectedException e) {}
-                
-            }
-            
-            if (!boxes.isEmpty())
-                boxCache.put(parent instanceof IStructureParentCollection s ? s.getIndex() : -1, boxes);
+                } catch (NotYetConnectedException e) {
+                    complete = false;
+                } catch (CorruptedConnectionException e) {}
         }
-        return boxCache;
+        return complete;
+    }
+    
+    private RenderBoxFace calculateFace(Facing facing, LittleFaceState state, LittleTile tile, LittleBox box) {
+        if (state.coveredFully())
+            return RenderBoxFace.NOT_RENDER;
+        
+        if (!tile.isTranslucent() || !state.partially())
+            return RenderBoxFace.RENDER;
+        
+        // Translucent faces must not overlap, so only the part which is not covered will be rendered
+        LittleFace face = box.generateFace(be.getGrid(), facing);
+        if (face == null)
+            return RenderBoxFace.NOT_RENDER;
+        BETiles toCheck = be;
+        if (state.outside()) {
+            toCheck = getNeighbourTiles(facing);
+            face.move(facing);
+        }
+        if (toCheck != null && toCheck.shouldFaceBeRendered(face, tile))
+            return new RenderBoxFaceSpecial(face.generateFans(), (float) face.grid.pixelLength);
+        return RenderBoxFace.NOT_RENDER;
+    }
+    
+    @Nullable
+    private BETiles getNeighbourTiles(Facing facing) {
+        return LittleServerFace.checkforBE(be.getLevel(), facing.toVanilla(), be.getBlockPos());
     }
     
 }

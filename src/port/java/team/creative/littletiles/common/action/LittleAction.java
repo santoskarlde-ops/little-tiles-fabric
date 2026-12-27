@@ -1,7 +1,6 @@
 package team.creative.littletiles.common.action;
 
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
+import net.neoforged.neoforge.common.CommonHooks;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,7 +13,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.DirectionalPlaceContext;
@@ -32,17 +30,9 @@ import net.minecraft.world.level.block.TransparentBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.pattern.BlockInWorld;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.neoforged.bus.api.ICancellableEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickBlock.Action;
-import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.event.level.BlockEvent.BreakEvent;
 import team.creative.creativecore.common.network.CreativePacket;
 import team.creative.creativecore.common.util.math.base.Axis;
 import team.creative.creativecore.common.util.math.base.Facing;
@@ -219,28 +209,12 @@ public abstract class LittleAction<T> extends CreativePacket {
     public static boolean fireBlockBreakEvent(Level level, BlockPos pos, LittleActionSource source) {
         if (!source.isPlayer() || level.isClientSide())
             return true;
-        BreakEvent event = new BlockEvent.BreakEvent(level, pos, level.getBlockState(pos), source.asPlayer());
-        NeoForge.EVENT_BUS.post(event);
-        if (event.isCanceled()) {
+        if (!CommonHooks.canBreakBlock(level, source.asPlayer(), pos, level.getBlockState(pos))) {
             sendBlockResetToClient(level, source, pos);
             return false;
         }
         return true;
     }
-    
-    private static Method loadWorldEditEvent() {
-        try {
-            Class clazz = Class.forName("com.sk89q.worldedit.forge.ForgeWorldEdit");
-            worldEditInstance = clazz.getField("inst").get(null);
-            return clazz.getMethod("onPlayerInteract", PlayerInteractEvent.class);
-        } catch (Exception e) {
-            
-        }
-        return null;
-    }
-    
-    private static Method WorldEditEvent = loadWorldEditEvent();
-    private static Object worldEditInstance = null;
     
     public static void sendBlockResetToClient(LevelAccessor level, LittleActionSource source, PlacementPreview preview) {
         if (!(source instanceof ServerPlayer))
@@ -308,20 +282,6 @@ public abstract class LittleAction<T> extends CreativePacket {
                 return false;
         } else if (!rightClick && !player.mayBuild())
             return false;
-        
-        if (WorldEditEvent != null) {
-            PlayerInteractEvent event = rightClick ? new PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND, pos, new BlockHitResult(Vec3.atBottomCenterOf(
-                pos), facing.toVanilla(), pos, true)) : new PlayerInteractEvent.LeftClickBlock(player, pos, facing.toVanilla(), Action.START);
-            try {
-                if (worldEditInstance == null)
-                    loadWorldEditEvent();
-                WorldEditEvent.invoke(worldEditInstance, event);
-            } catch (IllegalAccessException | IllegalArgumentException | InvocationTargetException e) {
-                e.printStackTrace();
-            }
-            if (((ICancellableEvent) event).isCanceled())
-                return false;
-        }
         
         return !player.level().getServer().isUnderSpawnProtection((ServerLevel) player.level(), pos, player);
     }

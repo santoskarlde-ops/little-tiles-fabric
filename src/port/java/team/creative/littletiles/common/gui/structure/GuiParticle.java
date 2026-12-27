@@ -146,6 +146,8 @@ public class GuiParticle extends GuiLayer {
     
     @Override
     public void create() {
+        if (!isClient()) // the server only needs the SAVE sync, the controls have no state there
+            return;
         add(control = new GuiParticleControl(this, particle.spread, particle.settings, particle.count, particle.delay, particle.locked));
         control.bottom.addRight(new GuiButton(control.bottom, "save", x -> {
             CompoundTag nbt = new CompoundTag();
@@ -275,6 +277,8 @@ public class GuiParticle extends GuiLayer {
         
         public void loadSpread(ParticleSpread particleSpread) {
             ParticleSpreadGuiHandler handler = spread.selected();
+            if (handler == null) // tab buttons have no selection on the server
+                return;
             spreadPanel.clear();
             handler.load(spreadPanel, particleSpread);
             reflow();

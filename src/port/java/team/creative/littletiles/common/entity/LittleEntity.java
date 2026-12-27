@@ -197,7 +197,8 @@ public abstract class LittleEntity<T extends LittleEntityPhysic> extends Entity 
         origin.tick();
         
         Vec3 center = physic.getCenter();
-        setPos(center.x, center.y, center.z);
+        if (center != null)
+            setPos(center.x, center.y, center.z);
         
         syncMovement();
         
@@ -333,8 +334,9 @@ public abstract class LittleEntity<T extends LittleEntityPhysic> extends Entity 
             } else {
                 Vec3 newPos = VecOriginPose.of(origin, partialTicks).transformInverse(pos);
                 Vec3 newLook = VecOriginPose.of(origin, partialTicks).transformInverse(look);
-                if (entity.getBoundingBox().intersects(newPos, newLook)) {
-                    LittleHitResult tempResult = new LittleHitResult(this, new EntityHitResult(entity, entity.getBoundingBox().clip(newPos, newLook).get()), subLevel);
+                Vec3 location = entity.getBoundingBox().clip(newPos, newLook).orElse(null);
+                if (location != null) {
+                    LittleHitResult tempResult = new LittleHitResult(this, new EntityHitResult(entity, location), subLevel);
                     double tempDistance = newPos.distanceTo(tempResult.hit.getLocation());
                     if (result == null || tempDistance < distance) {
                         result = tempResult;

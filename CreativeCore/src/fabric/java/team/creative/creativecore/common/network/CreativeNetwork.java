@@ -29,6 +29,9 @@ import team.creative.creativecore.common.level.ISubLevel;
 
 public class CreativeNetwork {
     
+    /** Big blueprints and structures exceed the vanilla packet limit of 8 MiB, Fabric splits packets registered as large */
+    private static final int MAX_PACKET_SIZE = 64 * 1024 * 1024;
+    
     public static boolean isSideOnlyPresent(Field field) {
         return field.isAnnotationPresent(Environment.class);
     }
@@ -50,16 +53,16 @@ public class CreativeNetwork {
     public <T extends CreativePacket> void registerType(Class<T> classType, Supplier<T> supplier) {
         CreativeNetworkPacket<T> handler = new CreativeNetworkPacket<>(Identifier.tryBuild(modid, "" + id), classType, supplier, true);
         
-        PayloadTypeRegistry.clientboundPlay().register(handler.sid, StreamCodec.ofMember((x, y) -> handler.write(x, (CreativeByteBuf) y, PacketFlow.CLIENTBOUND), x -> {
+        PayloadTypeRegistry.clientboundPlay().registerLarge(handler.sid, StreamCodec.ofMember((x, y) -> handler.write(x, (CreativeByteBuf) y, PacketFlow.CLIENTBOUND), x -> {
             T packet = handler.read((CreativeByteBuf) x, PacketFlow.CLIENTBOUND);
             packet.setType(handler.sid);
             return packet;
-        }));
-        PayloadTypeRegistry.serverboundPlay().register(handler.sid, StreamCodec.ofMember((x, y) -> handler.write(x, (CreativeByteBuf) y, PacketFlow.SERVERBOUND), x -> {
+        }), MAX_PACKET_SIZE);
+        PayloadTypeRegistry.serverboundPlay().registerLarge(handler.sid, StreamCodec.ofMember((x, y) -> handler.write(x, (CreativeByteBuf) y, PacketFlow.SERVERBOUND), x -> {
             T packet = handler.read((CreativeByteBuf) x, PacketFlow.SERVERBOUND);
             packet.setType(handler.sid);
             return packet;
-        }));
+        }), MAX_PACKET_SIZE);
         
         if (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT)
             CreativeNetworkClient.registerClientType(handler);

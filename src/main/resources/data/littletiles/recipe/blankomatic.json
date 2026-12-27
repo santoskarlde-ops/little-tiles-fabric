@@ -11,14 +11,8 @@
     ],
     "type": "littletiles:crafting_shaped_premade",
     "key": {
-        "X": {
-            "tag": "minecraft:planks"
-        },
-        "W": {
-            "item": "minecraft:iron_ingot"
-        },
-        "L": {
-            "item": "littletiles:paint_brush"
-        }
+        "X": "#minecraft:planks",
+        "W": "minecraft:iron_ingot",
+        "L": "littletiles:paint_brush"
     }
 }

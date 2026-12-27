@@ -1,5 +1,7 @@
 package team.creative.littletiles.server.level.util;
 
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map.Entry;
@@ -11,10 +13,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.level.LevelEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import team.creative.creativecore.common.level.IOrientatedLevel;
 import team.creative.creativecore.common.level.ISubLevel;
 import team.creative.creativecore.common.level.NeighborUpdateCollector;
@@ -29,7 +27,9 @@ public class NeighborUpdateOrganizer {
     private HashMapList<Level, BlockPos> positions = new HashMapList<>();
     
     public NeighborUpdateOrganizer() {
-        NeoForge.EVENT_BUS.register(this);
+        ServerTickEvents.START_SERVER_TICK.register(server -> processScheduled());
+        ServerTickEvents.END_SERVER_TICK.register(server -> sendUpdates());
+        ServerLevelEvents.UNLOAD.register((server, level) -> positions.removeKey(level));
     }
     
     public void schedule(NeighborUpdateCollector collector) {
@@ -43,8 +43,7 @@ public class NeighborUpdateOrganizer {
             positions.add(level, pos);
     }
     
-    @SubscribeEvent
-    public void tickPre(ServerTickEvent.Pre event) {
+    private void processScheduled() {
         if (!scheduledCollectors.isEmpty()) {
             for (NeighborUpdateCollector collector : scheduledCollectors)
                 collector.process();
@@ -52,8 +51,7 @@ public class NeighborUpdateOrganizer {
         }
     }
     
-    @SubscribeEvent
-    public void tick(ServerTickEvent.Post event) {
+    private void sendUpdates() {
         for (Entry<Level, ArrayList<BlockPos>> entry : positions.entrySet()) {
             Level level = entry.getKey();
             if (level instanceof ServerLevel) {
@@ -99,11 +97,6 @@ public class NeighborUpdateOrganizer {
     
     private static int checkerboardDistance(ChunkPos pos, int x, int z) {
         return Math.max(Math.abs(pos.x() - x), Math.abs(pos.z() - z));
-    }
-    
-    @SubscribeEvent
-    public void unload(LevelEvent.Unload event) {
-        positions.removeKey((Level) event.getLevel());
     }
     
 }

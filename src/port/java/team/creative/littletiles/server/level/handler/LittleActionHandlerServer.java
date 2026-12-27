@@ -6,7 +6,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent;
 import team.creative.littletiles.LittleTiles;
 import team.creative.littletiles.client.action.ActionEvent;
 import team.creative.littletiles.client.action.ActionEvent.ActionType;
@@ -45,8 +44,7 @@ public class LittleActionHandlerServer {
         return action.failed();
     }
     
-    public static void playerLoggedIn(PlayerLoggedInEvent event) {
-        ServerPlayer player = (ServerPlayer) event.getEntity();
+    public static void playerLoggedIn(ServerPlayer player) {
         LittleTiles.NETWORK.sendToClient(new PlacementPlayerSettingPacket(new PlacementPlayerSetting(PlayerPlacementData.get(player))), player);
     }
 }

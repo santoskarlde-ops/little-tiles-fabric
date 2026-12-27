@@ -1,0 +1,6 @@
+{
+    "model": {
+        "type": "littletiles:tiles",
+        "base": "littletiles:item/multi_tiles"
+    }
+}

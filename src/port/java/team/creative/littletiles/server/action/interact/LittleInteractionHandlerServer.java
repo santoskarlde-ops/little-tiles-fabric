@@ -2,30 +2,40 @@ package team.creative.littletiles.server.action.interact;
 
 import java.util.HashMap;
 
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.Event;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteractSpecific;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickBlock;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem;
+import team.creative.littletiles.LittleTiles;
 import team.creative.littletiles.common.action.LittleInteraction;
 
 public class LittleInteractionHandlerServer {
     
+    /** Runs before the listeners of other mods, so that they never see a click LittleTiles already handled */
+    private static final Identifier FIRST = Identifier.fromNamespaceAndPath(LittleTiles.MODID, "first");
+    
+    /** Set while protection mods are asked through the callbacks, LittleTiles' own listener must not answer in their place */
+    public static boolean checkingProtection;
+    
     public LittleInteractionHandlerServer() {
-        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, this::interactEntitySpecific);
-        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, this::interactEntity);
-        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, this::interactBlock);
-        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, this::interactItem);
-        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, this::clickBlock);
-        NeoForge.EVENT_BUS.addListener(this::onPlayerLogout);
+        first(UseEntityCallback.EVENT, (player, level, hand, entity, hit) -> cancelIfInteracting(player));
+        first(UseBlockCallback.EVENT, (player, level, hand, hit) -> cancelIfInteracting(player));
+        first(UseItemCallback.EVENT, (player, level, hand) -> cancelIfInteracting(player));
+        first(AttackBlockCallback.EVENT, (player, level, hand, pos, direction) -> cancelIfInteracting(player));
+        ServerPlayerEvents.LEAVE.register(interactions::remove);
     }
     
-    protected HashMap<Player, LittleInteraction> interactions = new HashMap<>();
+    private static <T> void first(Event<T> event, T listener) {
+        event.addPhaseOrdering(FIRST, Event.DEFAULT_PHASE);
+        event.register(FIRST, listener);
+    }
+    
+    protected final HashMap<Player, LittleInteraction> interactions = new HashMap<>();
     
     public void start(Player player, int index, boolean rightclick) {
         interactions.put(player, new LittleInteraction(index, rightclick));
@@ -37,41 +47,9 @@ public class LittleInteractionHandlerServer {
             interactions.remove(player);
     }
     
-    public void interactEntitySpecific(EntityInteractSpecific event) {
-        if (!event.getLevel().isClientSide() && interactions.containsKey(event.getEntity())) {
-            event.setCanceled(true);
-            event.setCancellationResult(InteractionResult.SUCCESS);
-        }
-    }
-    
-    public void interactEntity(EntityInteract event) {
-        if (!event.getLevel().isClientSide() && interactions.containsKey(event.getEntity())) {
-            event.setCanceled(true);
-            event.setCancellationResult(InteractionResult.SUCCESS);
-        }
-    }
-    
-    public void interactBlock(RightClickBlock event) {
-        if (!event.getLevel().isClientSide() && interactions.containsKey(event.getEntity())) {
-            event.setCanceled(true);
-            event.setCancellationResult(InteractionResult.SUCCESS);
-        }
-    }
-    
-    public void interactItem(RightClickItem event) {
-        if (!event.getLevel().isClientSide() && interactions.containsKey(event.getEntity())) {
-            event.setCanceled(true);
-            event.setCancellationResult(InteractionResult.SUCCESS);
-        }
-    }
-    
-    public void clickBlock(LeftClickBlock event) {
-        if (!event.getLevel().isClientSide() && interactions.containsKey(event.getEntity()))
-            event.setCanceled(true);
-    }
-    
-    public void onPlayerLogout(PlayerLoggedOutEvent event) {
-        interactions.remove(event.getEntity());
+    /** The callbacks are called on both sides, only the server keeps track of interactions */
+    private InteractionResult cancelIfInteracting(Player player) {
+        return !checkingProtection && !player.level().isClientSide() && interactions.containsKey(player) ? InteractionResult.SUCCESS : InteractionResult.PASS;
     }
     
 }

@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map.Entry;
 import java.util.function.BiFunction;
 
-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -26,7 +25,6 @@ import team.creative.creativecore.common.util.math.box.AlignedBox;
 import team.creative.creativecore.common.util.math.vec.VectorUtils;
 import team.creative.creativecore.common.util.mc.ColorUtils;
 import team.creative.creativecore.common.util.type.list.Pair;
-import team.creative.creativecore.common.util.type.map.ChunkLayerMapList;
 import team.creative.creativecore.common.util.type.map.HashMapList;
 import team.creative.littletiles.LittleTilesRegistry;
 import team.creative.littletiles.client.render.tile.LittleRenderBox;
@@ -412,11 +410,9 @@ public abstract class LittleSignalCableBase extends LittleStructurePremade imple
     
     @Override
     @Environment(EnvType.CLIENT)
-    public void getRenderingBoxes(BlockPos pos, ChunkLayerMapList<LittleRenderBox> cubes) {
+    public void getRenderingBoxes(BlockPos pos, List<LittleRenderBox> cubes) {
         if (ColorUtils.isInvisible(color))
             return;
-        
-        ChunkSectionLayer layer = ColorUtils.isTransparent(color) ? ChunkSectionLayer.TRANSLUCENT : ChunkSectionLayer.SOLID;
         
         try {
             SurroundingBox box = getSurroundingBox();
@@ -427,7 +423,7 @@ public abstract class LittleSignalCableBase extends LittleStructurePremade imple
             BlockPos difference = pos.subtract(box.getMinPos());
             overallBox.sub(box.getGrid().toGrid(difference.getX()), box.getGrid().toGrid(difference.getY()), box.getGrid().toGrid(difference.getZ()));
             
-            render(box, overallBox, cubes.getOrCreate(layer));
+            render(box, overallBox, cubes);
         } catch (CorruptedConnectionException | NotYetConnectedException e) {}
     }
     

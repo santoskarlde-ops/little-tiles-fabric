@@ -12,7 +12,6 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
-import net.neoforged.api.distmarker.Dist;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import team.creative.creativecore.client.sound.EntitySound;
@@ -163,7 +162,7 @@ public abstract class LittleStateStructure<T extends AnimationState> extends Lit
         timeline = null;
         physical = null;
         T state = current();
-        if (!shouldStayAnimatedAfterTransitionEnd() && !stayAnimated && state.shouldGoBackToBlockform() && state.isAligned())
+        if (isAnimated() && !shouldStayAnimatedAfterTransitionEnd() && !stayAnimated && state.shouldGoBackToBlockform() && state.isAligned()) // not animated: clients still need the new state
             try {
                 changeToBlockForm();
             } catch (LittleActionException e) {

@@ -120,7 +120,9 @@ public class LittleTilesConfig {
         @Environment(EnvType.CLIENT)
         private void configuredClient() {
             Minecraft mc = Minecraft.getInstance();
-            LittleTilesClient.ACTION_HANDLER.setting.refreshGrid(mc.player);
+            if (LittleTilesClient.ACTION_HANDLER != null) // the config is loaded before any level is joined
+                if (LittleTilesClient.ACTION_HANDLER != null) // Only exists while a level is loaded
+                LittleTilesClient.ACTION_HANDLER.setting.refreshGrid(mc.player);
             ItemMultiTiles.reloadExampleStructures(mc.getResourceManager());
         }
     }
